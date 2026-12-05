@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { index as documentsIndex } from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
+import type { InstitutionSettings } from '@/types';
 
 type PrintableTestimonial = {
     id: number;
@@ -10,6 +12,7 @@ type PrintableTestimonial = {
     issued_date: string;
     snapshot: {
         issued_date_slash: string;
+        institution?: InstitutionSettings;
         student: {
             exam_number: string;
             full_name: string;
@@ -31,6 +34,13 @@ type PrintableTestimonial = {
 defineProps<{
     documents: PrintableTestimonial[];
 }>();
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const fallbackInstitution = computed(() => page.props.institution);
+
+function instFor(doc: PrintableTestimonial): InstitutionSettings {
+    return doc.snapshot.institution ?? fallbackInstitution.value;
+}
 
 function triggerPrint() {
     window.print();
@@ -94,9 +104,9 @@ function triggerPrint() {
                     class="pointer-events-none absolute -right-6 -bottom-6 h-32 w-32 rotate-45 border-4 border-[#b91c1c] bg-[#b91c1c]/85"
                 />
 
-                <!-- Circular School Watermark -->
+                <!-- Circular Institution Watermark -->
                 <img
-                    src="/images/school-logo.png"
+                    :src="instFor(doc).logo_path"
                     alt=""
                     aria-hidden="true"
                     class="pointer-events-none absolute top-1/2 left-1/2 h-[95mm] w-[95mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.1]"
@@ -109,24 +119,20 @@ function triggerPrint() {
                     <!-- Header -->
                     <div class="flex items-center gap-6">
                         <img
-                            src="/images/school-logo.png"
-                            alt="CSHT Gusau Logo"
+                            :src="instFor(doc).logo_path"
+                            :alt="instFor(doc).institution_short_name"
                             class="h-24 w-24 shrink-0 rounded-full bg-white object-contain p-1 shadow-xs"
                         />
                         <div class="flex-1 text-center">
                             <h1
                                 class="font-sans text-[28px] leading-tight font-black tracking-tight text-[#1e3a5f] uppercase"
                             >
-                                Community School of Health
-                                <br />
-                                Technology Gusau
+                                {{ instFor(doc).institution_name }}
                             </h1>
                             <p
                                 class="mt-1 text-[13px] font-semibold text-[#991b1b]"
                             >
-                                ADDRESS: No. 004, Janyau Along Gidan Dawa Road,
-                                <br />
-                                Gusau, Zamfara State
+                                ADDRESS: {{ instFor(doc).address }}
                             </p>
                         </div>
                         <div class="w-24 shrink-0" />
@@ -244,7 +250,7 @@ function triggerPrint() {
                         </div>
                     </div>
 
-                    <!-- Footer -->
+                    <!-- Footer: Date, QR Code, Blank Provost Signature Line (for wet-ink signature) -->
                     <div class="mt-4 flex items-end justify-between gap-6">
                         <div class="w-56 text-center">
                             <p
@@ -271,14 +277,10 @@ function triggerPrint() {
                             </p>
                         </div>
 
-                        <div class="w-60 text-center">
-                            <img
-                                src="/images/provost-signature.png"
-                                alt="Provost Signature"
-                                class="mx-auto -mb-2 h-12 object-contain"
-                            />
+                        <div class="w-60 pt-8 text-center">
+                            <div class="h-6 border-b border-slate-800" />
                             <p
-                                class="border-t border-slate-800 pt-1 text-[12px] font-bold tracking-wider text-slate-800 uppercase"
+                                class="mt-1 text-[12px] font-bold tracking-wider text-slate-800 uppercase"
                             >
                                 Provost's Signature
                             </p>

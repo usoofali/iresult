@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\RegulatoryBodyController;
 use App\Http\Controllers\Admin\ResultImportController;
 use App\Http\Controllers\Admin\ResultPinController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Public\DocumentVerificationController;
 use App\Http\Controllers\Student\StudentResultController;
 use Illuminate\Support\Facades\Route;
@@ -85,5 +86,11 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/documents', [OfficialDocumentController::class, 'index'])->name('documents.index');
         Route::get('/documents/preview/{attempt}/{type}', [OfficialDocumentController::class, 'printSingle'])->name('documents.preview');
         Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');
+
+        // System / Institution Settings (Admin only)
+        Route::middleware('staff:admin')->group(function (): void {
+            Route::get('/settings', [SystemSettingController::class, 'edit'])->name('settings.edit');
+            Route::post('/settings', [SystemSettingController::class, 'update'])->name('settings.update');
+        });
     });
 });

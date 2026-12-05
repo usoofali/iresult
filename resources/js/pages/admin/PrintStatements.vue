@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import CoatOfArms from '@/components/CoatOfArms.vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { index as documentsIndex } from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
+import type { InstitutionSettings } from '@/types';
 
 type PrintableStatement = {
     id: number;
@@ -13,6 +14,7 @@ type PrintableStatement = {
     snapshot: {
         issued_date_display: string;
         issued_date_slash: string;
+        institution?: InstitutionSettings;
         student: {
             exam_number: string;
             full_name: string;
@@ -60,6 +62,13 @@ type PrintableStatement = {
 defineProps<{
     documents: PrintableStatement[];
 }>();
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const fallbackInstitution = computed(() => page.props.institution);
+
+function instFor(doc: PrintableStatement): InstitutionSettings {
+    return doc.snapshot.institution ?? fallbackInstitution.value;
+}
 
 function labelForComponent(
     doc: PrintableStatement,
@@ -153,9 +162,9 @@ function triggerPrint() {
                     class="pointer-events-none absolute inset-[10.5mm] border border-[#334155]"
                 />
 
-                <!-- Circular School Watermark -->
+                <!-- Circular Institution Watermark -->
                 <img
-                    src="/images/school-logo.png"
+                    :src="instFor(doc).logo_path"
                     alt=""
                     aria-hidden="true"
                     class="pointer-events-none absolute top-1/2 left-1/2 h-[105mm] w-[105mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.09]"
@@ -166,14 +175,18 @@ function triggerPrint() {
                     class="relative z-10 flex flex-1 flex-col justify-between px-[8mm] py-[7mm]"
                 >
                     <div>
-                        <!-- Top Logos: School Logo + Nigerian Coat of Arms -->
+                        <!-- Top Logos: Institution Logo + Nigerian Coat of Arms -->
                         <div class="flex items-center justify-center gap-6">
                             <img
-                                src="/images/school-logo.png"
-                                alt="School Logo"
+                                :src="instFor(doc).logo_path"
+                                :alt="instFor(doc).institution_short_name"
                                 class="h-20 w-20 object-contain"
                             />
-                            <CoatOfArms />
+                            <img
+                                src="/coat.png"
+                                alt="Nigerian Coat of Arms"
+                                class="h-20 w-24 object-contain"
+                            />
                         </div>
 
                         <!-- Institution Header -->
@@ -181,16 +194,12 @@ function triggerPrint() {
                             <h1
                                 class="font-sans text-[22px] leading-tight font-black tracking-tight text-[#1e3a5f] uppercase"
                             >
-                                Community School of Health
-                                <br />
-                                Technology Gusau
+                                {{ instFor(doc).institution_name }}
                             </h1>
                             <p
                                 class="mt-1 text-[11px] font-semibold text-[#7f1d1d]"
                             >
-                                ADDRESS: No. 004, Janyau Along Gidan Dawa Road,
-                                <br />
-                                Gusau, Zamfara State
+                                ADDRESS: {{ instFor(doc).address }}
                             </p>
                         </div>
 
@@ -202,7 +211,7 @@ function triggerPrint() {
                                 <p
                                     class="border-b border-[#991b1b]/60 pb-0.5 font-serif text-[25px] text-[#991b1b] italic"
                                 >
-                                    Student Statement of Result
+                                    Statement of Result
                                 </p>
                                 <p
                                     class="mt-2 text-[13px] font-extrabold tracking-wide text-[#1e293b] uppercase"
@@ -269,9 +278,9 @@ function triggerPrint() {
                                     Date of Issued:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-2 font-serif text-[15px] font-semibold text-[#1e3a5f] italic"
+                                    class="min-h-[20px] flex-1 border-b border-slate-700 px-2 font-serif text-[15px] font-semibold text-[#1e3a5f] italic"
                                 >
-                                    {{ doc.snapshot.issued_date_display }}
+                                    &nbsp;
                                 </span>
                             </div>
 
@@ -416,14 +425,10 @@ function triggerPrint() {
                         </div>
                     </div>
 
-                    <!-- Footer: Date, Verification QR Code, Provost Stamp & Signature -->
+                    <!-- Footer: Blank Date Line, Verification QR Code, Blank Provost Signature Line (for pen signature & physical stamp) -->
                     <div class="mt-4 flex items-end justify-between gap-4">
-                        <div class="w-44 text-center">
-                            <p
-                                class="border-b border-slate-800 pb-0.5 font-serif text-[14px] text-[#1e3a5f] italic"
-                            >
-                                {{ doc.issued_date }}
-                            </p>
+                        <div class="w-44 pt-8 text-center">
+                            <div class="h-6 border-b border-slate-800" />
                             <p
                                 class="mt-1 text-[11px] font-bold tracking-wider text-slate-800 uppercase"
                             >
@@ -443,25 +448,10 @@ function triggerPrint() {
                             </p>
                         </div>
 
-                        <div class="relative w-56 pt-6 text-center">
-                            <div
-                                class="mx-auto mb-1 border-2 border-[#1e3a5f]/70 px-2 py-1 text-[9px] leading-tight font-extrabold text-[#1e3a5f]/80 uppercase"
-                            >
-                                Community School of Health
-                                <br />
-                                Technology Gusau
-                                <br />
-                                <span class="text-[8px] tracking-widest"
-                                    >PROVOST</span
-                                >
-                            </div>
-                            <img
-                                src="/images/provost-signature.png"
-                                alt="Provost Signature"
-                                class="pointer-events-none mx-auto -mt-8 h-12 object-contain"
-                            />
+                        <div class="w-56 pt-8 text-center">
+                            <div class="h-6 border-b border-slate-800" />
                             <p
-                                class="border-t border-slate-800 pt-1 text-[11px] font-bold tracking-wide text-slate-800 uppercase"
+                                class="mt-1 text-[11px] font-bold tracking-wide text-slate-800 uppercase"
                             >
                                 Provost's Signature
                             </p>

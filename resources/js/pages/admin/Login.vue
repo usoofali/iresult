@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { Form, Head, Link } from '@inertiajs/vue3';
+import { Form, Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { store } from '@/actions/App/Http/Controllers/Admin/AuthenticatedSessionController';
 import { home } from '@/routes';
+import type { InstitutionSettings } from '@/types';
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const institution = computed(() => page.props.institution);
 </script>
 
 <template>
@@ -13,14 +18,14 @@ import { home } from '@/routes';
         <div class="mx-auto w-full max-w-md">
             <div class="mb-8 text-center">
                 <img
-                    src="/images/school-logo.png"
-                    alt="Community School of Health Technology, Gusau Logo"
+                    :src="institution.logo_path"
+                    :alt="institution.institution_name"
                     class="mx-auto mb-4 h-20 w-20 rounded-full border border-emerald-200 bg-white object-contain p-1.5 shadow-sm"
                 />
                 <h1
                     class="text-xl font-bold tracking-tight text-emerald-900 dark:text-emerald-300"
                 >
-                    Community School of Health Technology, Gusau
+                    {{ institution.institution_name }}
                 </h1>
                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
                     Examination Result Management System — Staff Portal

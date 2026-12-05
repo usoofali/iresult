@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DocumentType;
+use App\Models\InstitutionSetting;
 use App\Models\IssuedDocument;
 use App\Models\StudentExamAttempt;
 use App\Models\User;
@@ -179,6 +180,7 @@ class OfficialDocumentService
             'document_type' => $documentType->value,
             'issued_date_display' => $this->formatOrdinalDate($effectiveDate),
             'issued_date_slash' => $effectiveDate->format('d/m/Y'),
+            'institution' => InstitutionSetting::currentData(),
             'student' => [
                 'exam_number' => $student !== null ? $student->exam_number : '',
                 'full_name' => $student !== null ? $student->full_name : '',

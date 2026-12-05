@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { logout } from '@/actions/App/Http/Controllers/Student/StudentResultController';
+import type { InstitutionSettings } from '@/types';
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const institution = computed(() => page.props.institution);
 
 type ComponentItem = {
     id: number;
@@ -120,8 +124,8 @@ function printSlip() {
                 :style="{ borderColor: slip.regulatory_body.primary_color }"
             >
                 <img
-                    src="/images/school-logo.png"
-                    alt="School Logo"
+                    :src="institution.logo_path"
+                    :alt="institution.institution_short_name"
                     class="h-20 w-20 shrink-0 object-contain"
                 />
 
@@ -130,11 +134,10 @@ function printSlip() {
                         class="text-lg font-bold tracking-tight uppercase sm:text-xl"
                         :style="{ color: slip.regulatory_body.primary_color }"
                     >
-                        Community School of Health Technology, Gusau
+                        {{ institution.institution_name }}
                     </h1>
                     <p class="text-xs text-slate-600">
-                        No. 004, Janyau Along Gidan Dawa Road, Gusau, Zamfara
-                        State
+                        {{ institution.address }}
                     </p>
                     <p class="mt-1 text-xs font-bold text-slate-800">
                         {{ slip.program.department_name }}

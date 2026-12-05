@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { index as pinsIndex } from '@/actions/App/Http/Controllers/Admin/ResultPinController';
+import type { InstitutionSettings } from '@/types';
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const institution = computed(() => page.props.institution);
 
 defineProps<{
     diet: {
@@ -49,7 +54,7 @@ function printPage() {
 
             <div class="mb-6 text-center">
                 <h1 class="text-lg font-bold uppercase">
-                    Community School of Health Technology, Gusau
+                    {{ institution.institution_name }}
                 </h1>
                 <p class="text-sm font-semibold text-slate-700">
                     Confidential Student Result PIN Distribution Sheet

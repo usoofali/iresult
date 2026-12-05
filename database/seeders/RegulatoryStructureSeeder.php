@@ -51,7 +51,7 @@ class RegulatoryStructureSeeder extends Seeder
                         'P2' => 'PAPER II',
                         'P3' => 'PAPER III',
                         'PE' => 'PRACTICAL EXAM',
-                        'PA' => 'PROJECT DEFENCE',
+                        'PA' => 'PROJECT ASSESSMENT',
                     ],
                     'show_total_percentage' => true,
                     'show_attempt_badge' => true,
@@ -65,7 +65,7 @@ class RegulatoryStructureSeeder extends Seeder
             ['code' => 'P2', 'title' => 'Paper II (Theory)', 'type' => ComponentType::Paper, 'max' => 100.00, 'weight' => 15.00, 'pass' => 50.00, 'order' => 2],
             ['code' => 'P3', 'title' => 'Paper III (Theory)', 'type' => ComponentType::Paper, 'max' => 100.00, 'weight' => 15.00, 'pass' => 50.00, 'order' => 3],
             ['code' => 'PE', 'title' => 'Practical Exam', 'type' => ComponentType::Practical, 'max' => 100.00, 'weight' => 45.00, 'pass' => 50.00, 'order' => 4],
-            ['code' => 'PA', 'title' => 'Project Defence', 'type' => ComponentType::Project, 'max' => 10.00, 'weight' => 5.00, 'pass' => 4.00, 'order' => 5],
+            ['code' => 'PA', 'title' => 'Project Assessment', 'type' => ComponentType::Project, 'max' => 10.00, 'weight' => 5.00, 'pass' => 4.00, 'order' => 5],
         ];
 
         foreach ($components as $item) {

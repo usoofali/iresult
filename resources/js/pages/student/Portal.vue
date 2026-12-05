@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import { authenticate } from '@/actions/App/Http/Controllers/Student/StudentResultController';
 import { login as adminLogin } from '@/routes/admin';
+import type { InstitutionSettings } from '@/types';
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const institution = computed(() => page.props.institution);
 
 type PublishedDiet = {
     id: number;
@@ -39,7 +43,9 @@ function submit() {
     <div
         class="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
     >
-        <Head title="Student Result Portal — CSHT Gusau" />
+        <Head
+            :title="`Student Result Portal — ${institution.institution_short_name}`"
+        />
 
         <header
             class="border-b-4 border-amber-500 bg-linear-to-r from-emerald-900 to-emerald-800 px-4 py-4 text-white shadow-md"
@@ -49,15 +55,15 @@ function submit() {
             >
                 <div class="flex items-center gap-3.5">
                     <img
-                        src="/images/school-logo.png"
-                        alt="Community School of Health Technology, Gusau"
+                        :src="institution.logo_path"
+                        :alt="institution.institution_name"
                         class="h-14 w-14 rounded-full bg-white object-contain p-1 shadow-sm"
                     />
                     <div>
                         <h1
                             class="text-base font-bold tracking-wide uppercase sm:text-xl"
                         >
-                            Community School of Health Technology, Gusau
+                            {{ institution.institution_name }}
                         </h1>
                         <p class="text-xs text-emerald-100/90 sm:text-sm">
                             Unified Student Examination Result Checking Portal
@@ -81,8 +87,8 @@ function submit() {
                 >
                     <div class="mb-6 text-center">
                         <img
-                            src="/images/school-logo.png"
-                            alt="CSHT Logo"
+                            :src="institution.logo_path"
+                            :alt="institution.institution_short_name"
                             class="mx-auto mb-3 h-16 w-16 object-contain"
                         />
                         <h2
@@ -200,9 +206,8 @@ function submit() {
         <footer
             class="border-t border-slate-200 bg-slate-100 px-4 py-4 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
         >
-            &copy; {{ new Date().getFullYear() }} Community School of Health
-            Technology, Gusau — No. 004, Janyau Along Gidan Dawa Road, Gusau,
-            Zamfara State.
+            &copy; {{ new Date().getFullYear() }}
+            {{ institution.institution_name }} — {{ institution.address }}.
         </footer>
     </div>
 </template>

@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { home } from '@/routes';
+import type { InstitutionSettings } from '@/types';
+
+const page = usePage<{ institution: InstitutionSettings }>();
+const institution = computed(() => page.props.institution);
 
 type DocumentSnapshot = {
     issued_date_display: string;
+    institution?: InstitutionSettings;
     student: {
         exam_number: string;
         full_name: string;
@@ -61,19 +67,31 @@ defineProps<{
     <div
         class="min-h-screen bg-slate-50 px-4 py-10 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
     >
-        <Head title="Document Verification — CSHT Gusau" />
+        <Head
+            :title="`Document Verification — ${institution.institution_short_name}`"
+        />
 
         <div class="mx-auto max-w-2xl space-y-6">
             <div class="text-center">
                 <img
-                    src="/images/school-logo.png"
-                    alt="CSHT Gusau"
+                    :src="
+                        document?.snapshot.institution?.logo_path ??
+                        institution.logo_path
+                    "
+                    :alt="
+                        document?.snapshot.institution
+                            ?.institution_short_name ??
+                        institution.institution_short_name
+                    "
                     class="mx-auto mb-3 h-16 w-16 rounded-full bg-white object-contain p-1 shadow-xs"
                 />
                 <h1
                     class="text-lg font-bold text-emerald-900 uppercase dark:text-emerald-300"
                 >
-                    Community School of Health Technology, Gusau
+                    {{
+                        document?.snapshot.institution?.institution_name ??
+                        institution.institution_name
+                    }}
                 </h1>
                 <p class="text-xs text-slate-500">
                     Official Document Authenticity Verification

@@ -3,63 +3,85 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { destroy } from '@/actions/App/Http/Controllers/Admin/AuthenticatedSessionController';
 import { academicSetup, dashboard } from '@/routes/admin';
-import { index as examDietsIndex } from '@/routes/admin/exam-diets';
 import { index as documentsIndex } from '@/routes/admin/documents';
+import { index as examDietsIndex } from '@/routes/admin/exam-diets';
 import { index as passportImportsIndex } from '@/routes/admin/passport-imports';
 import { index as pinsIndex } from '@/routes/admin/pins';
 import { index as resultImportsIndex } from '@/routes/admin/result-imports';
+import { edit as settingsEdit } from '@/routes/admin/settings';
 import { index as studentsIndex } from '@/routes/admin/students';
-import type { Auth, FlashMessages } from '@/types';
+import type { Auth, FlashMessages, InstitutionSettings } from '@/types';
 
 defineProps<{
     title: string;
     subtitle?: string;
 }>();
 
-const page = usePage<{ auth: Auth; flash?: FlashMessages }>();
+const page = usePage<{
+    auth: Auth;
+    flash?: FlashMessages;
+    institution: InstitutionSettings;
+}>();
 const user = computed(() => page.props.auth.user);
+const institution = computed(() => page.props.institution);
 const flashSuccess = computed(() => page.props.flash?.success);
 const flashError = computed(() => page.props.flash?.error);
 const mobileNavOpen = ref(false);
 
-const navItems = computed(() => [
-    { label: 'Overview', href: dashboard.url(), active: page.url === '/admin' },
-    {
-        label: 'Academic Setup',
-        href: academicSetup.url(),
-        active: page.url.startsWith('/admin/academic-setup'),
-    },
-    {
-        label: 'Exam Diets',
-        href: examDietsIndex.url(),
-        active: page.url.startsWith('/admin/exam-diets'),
-    },
-    {
-        label: 'Result Imports',
-        href: resultImportsIndex.url(),
-        active: page.url.startsWith('/admin/result-imports'),
-    },
-    {
-        label: 'Passport ZIP',
-        href: passportImportsIndex.url(),
-        active: page.url.startsWith('/admin/passport-imports'),
-    },
-    {
-        label: 'Result PINs',
-        href: pinsIndex.url(),
-        active: page.url.startsWith('/admin/pins'),
-    },
-    {
-        label: 'Students',
-        href: studentsIndex.url(),
-        active: page.url.startsWith('/admin/students'),
-    },
-    {
-        label: 'Official Print',
-        href: documentsIndex.url(),
-        active: page.url.startsWith('/admin/documents'),
-    },
-]);
+const navItems = computed(() => {
+    const items = [
+        {
+            label: 'Overview',
+            href: dashboard.url(),
+            active: page.url === '/admin',
+        },
+        {
+            label: 'Academic Setup',
+            href: academicSetup.url(),
+            active: page.url.startsWith('/admin/academic-setup'),
+        },
+        {
+            label: 'Exam Diets',
+            href: examDietsIndex.url(),
+            active: page.url.startsWith('/admin/exam-diets'),
+        },
+        {
+            label: 'Result Imports',
+            href: resultImportsIndex.url(),
+            active: page.url.startsWith('/admin/result-imports'),
+        },
+        {
+            label: 'Passport ZIP',
+            href: passportImportsIndex.url(),
+            active: page.url.startsWith('/admin/passport-imports'),
+        },
+        {
+            label: 'Result PINs',
+            href: pinsIndex.url(),
+            active: page.url.startsWith('/admin/pins'),
+        },
+        {
+            label: 'Students',
+            href: studentsIndex.url(),
+            active: page.url.startsWith('/admin/students'),
+        },
+        {
+            label: 'Official Print',
+            href: documentsIndex.url(),
+            active: page.url.startsWith('/admin/documents'),
+        },
+    ];
+
+    if (user.value?.role === 'admin') {
+        items.push({
+            label: 'Settings',
+            href: settingsEdit.url(),
+            active: page.url.startsWith('/admin/settings'),
+        });
+    }
+
+    return items;
+});
 </script>
 
 <template>
@@ -74,18 +96,19 @@ const navItems = computed(() => [
             >
                 <div class="flex items-center gap-3">
                     <img
-                        src="/images/school-logo.png"
-                        alt="CSHT Gusau"
+                        :src="institution.logo_path"
+                        :alt="institution.institution_short_name"
                         class="h-10 w-10 rounded-full bg-white object-contain p-1"
                     />
                     <div>
                         <p
                             class="text-sm font-bold tracking-tight sm:text-base"
                         >
-                            CSHT Gusau — Exam Management Portal
+                            {{ institution.institution_short_name }} — Exam
+                            Management Portal
                         </p>
                         <p class="text-xs text-emerald-100/85">
-                            No. 004, Janyau Along Gidan Dawa Road, Gusau
+                            {{ institution.address }}
                         </p>
                     </div>
                 </div>

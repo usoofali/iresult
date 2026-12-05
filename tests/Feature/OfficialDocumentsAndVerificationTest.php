@@ -83,6 +83,9 @@ test('admin can issue single and batch official statements and testimonials and 
 
     $statementResponse->assertOk();
     $statementResponse->assertSee($first->student->full_name);
+    $statementResponse->assertDontSee('provost-signature.png');
+    $statementResponse->assertDontSee('Student Statement of Result');
+    $statementResponse->assertDontSee('PROJECT DEFENCE');
 
     $issuedStatement = IssuedDocument::query()
         ->where('attempt_id', $first->id)
@@ -114,6 +117,7 @@ test('admin can issue single and batch official statements and testimonials and 
         ]);
 
     $batchResponse->assertOk();
+    $batchResponse->assertDontSee('provost-signature.png');
     foreach ($passedAttempts as $attempt) {
         $batchResponse->assertSee($attempt->student->full_name);
     }
