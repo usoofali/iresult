@@ -19,8 +19,8 @@ class ProgramFactory extends Factory
     {
         return [
             'regulatory_body_id' => RegulatoryBody::factory(),
-            'name' => fake()->words(3, true),
-            'department_name' => 'Department of '.fake()->words(2, true),
+            'name' => fake()->sentence(3),
+            'department_name' => 'Department of '.fake()->word(),
             'cadre_code' => strtoupper(fake()->unique()->lexify('PRG???')),
             'grading_mode' => GradingMode::WeightedComponents,
             'pass_statuses_json' => ['PASS', 'CREDIT', 'DISTINCTION'],

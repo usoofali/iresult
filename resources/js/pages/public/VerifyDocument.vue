@@ -1,0 +1,272 @@
+<script setup lang="ts">
+import { Head, Link } from '@inertiajs/vue3';
+import { home } from '@/routes';
+
+type DocumentSnapshot = {
+    issued_date_display: string;
+    student: {
+        exam_number: string;
+        full_name: string;
+        passport_url: string | null;
+        entry_year: number | null;
+        graduation_year: number | null;
+        academic_record: string;
+        conduct: string;
+        testimonial_comment: string;
+    };
+    regulatory_body: {
+        code: string;
+        name: string;
+        short_name: string;
+        seal_image_path: string | null;
+    };
+    program: {
+        name: string;
+        department_name: string;
+        cadre_code: string;
+        grading_mode: string;
+    };
+    exam_diet: {
+        title: string;
+        exam_year: number;
+    };
+    attempt: {
+        attempt_ordinal: string;
+        total_pct: number | null;
+        overall_status: string;
+    };
+    components: {
+        code: string;
+        title: string;
+        raw_score: number | null;
+        grade: string | null;
+        status: string;
+        custom_remark: string;
+    }[];
+};
+
+defineProps<{
+    verified: boolean;
+    document: {
+        document_type: 'statement' | 'testimonial';
+        verification_token: string;
+        issued_date: string;
+        printed_count: number;
+        snapshot: DocumentSnapshot;
+    } | null;
+}>();
+</script>
+
+<template>
+    <div
+        class="min-h-screen bg-slate-50 px-4 py-10 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
+    >
+        <Head title="Document Verification — CSHT Gusau" />
+
+        <div class="mx-auto max-w-2xl space-y-6">
+            <div class="text-center">
+                <img
+                    src="/images/school-logo.png"
+                    alt="CSHT Gusau"
+                    class="mx-auto mb-3 h-16 w-16 rounded-full bg-white object-contain p-1 shadow-xs"
+                />
+                <h1
+                    class="text-lg font-bold text-emerald-900 uppercase dark:text-emerald-300"
+                >
+                    Community School of Health Technology, Gusau
+                </h1>
+                <p class="text-xs text-slate-500">
+                    Official Document Authenticity Verification
+                </p>
+            </div>
+
+            <div
+                v-if="!verified || !document"
+                class="rounded-2xl border border-red-300 bg-red-50 p-8 text-center shadow-sm dark:border-red-800 dark:bg-red-950/40"
+            >
+                <p class="text-lg font-bold text-red-800 dark:text-red-300">
+                    Invalid or Unrecognized Verification Token
+                </p>
+                <p class="mt-2 text-sm text-red-700 dark:text-red-400">
+                    No official Statement of Result or Testimonial matches this
+                    QR verification token. Please verify directly with the
+                    Examination Office.
+                </p>
+            </div>
+
+            <div
+                v-else
+                class="rounded-2xl border border-emerald-300 bg-white p-6 shadow-sm sm:p-8 dark:border-emerald-800 dark:bg-slate-900"
+            >
+                <div
+                    class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/40"
+                >
+                    <div>
+                        <p
+                            class="text-sm font-bold text-emerald-900 dark:text-emerald-200"
+                        >
+                            Authentic Official Document Verified
+                        </p>
+                        <p
+                            class="text-xs text-emerald-800 dark:text-emerald-300"
+                        >
+                            {{
+                                document.document_type === 'statement'
+                                    ? 'Official Statement of Result'
+                                    : 'Official School Testimonial'
+                            }}
+                            • Token:
+                            <code>{{ document.verification_token }}</code>
+                        </p>
+                    </div>
+                    <span
+                        class="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white"
+                    >
+                        VERIFIED
+                    </span>
+                </div>
+
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+                    <img
+                        v-if="document.snapshot.student.passport_url"
+                        :src="document.snapshot.student.passport_url"
+                        :alt="document.snapshot.student.full_name"
+                        class="h-24 w-24 rounded-lg border border-slate-200 object-cover"
+                    />
+                    <dl class="grid flex-1 gap-2 text-xs sm:grid-cols-2">
+                        <div>
+                            <dt class="text-slate-500">Candidate Name</dt>
+                            <dd class="font-bold">
+                                {{ document.snapshot.student.full_name }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-slate-500">Exam Number</dt>
+                            <dd class="font-bold">
+                                {{ document.snapshot.student.exam_number }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-slate-500">Regulatory Body</dt>
+                            <dd class="font-semibold">
+                                {{ document.snapshot.regulatory_body.name }} ({{
+                                    document.snapshot.regulatory_body
+                                        .short_name
+                                }})
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-slate-500">Programme</dt>
+                            <dd class="font-semibold">
+                                {{ document.snapshot.program.name }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-slate-500">Date Issued</dt>
+                            <dd class="font-semibold">
+                                {{ document.issued_date }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-slate-500">Overall Result</dt>
+                            <dd class="font-bold text-emerald-700">
+                                {{ document.snapshot.attempt.overall_status }}
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div
+                    v-if="document.document_type === 'statement'"
+                    class="mt-6 overflow-x-auto"
+                >
+                    <table
+                        class="w-full border-collapse border border-slate-200 text-xs dark:border-slate-700"
+                    >
+                        <thead>
+                            <tr class="bg-slate-50 dark:bg-slate-800">
+                                <th
+                                    class="border border-slate-200 px-3 py-2 text-left dark:border-slate-700"
+                                >
+                                    Component
+                                </th>
+                                <th
+                                    class="border border-slate-200 px-3 py-2 text-center dark:border-slate-700"
+                                >
+                                    Marks / Grade
+                                </th>
+                                <th
+                                    class="border border-slate-200 px-3 py-2 text-center dark:border-slate-700"
+                                >
+                                    Remark
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="comp in document.snapshot.components"
+                                :key="comp.code"
+                            >
+                                <td
+                                    class="border border-slate-200 px-3 py-1.5 font-medium dark:border-slate-700"
+                                >
+                                    {{ comp.title || comp.code }}
+                                </td>
+                                <td
+                                    class="border border-slate-200 px-3 py-1.5 text-center dark:border-slate-700"
+                                >
+                                    {{
+                                        comp.raw_score !== null
+                                            ? comp.raw_score.toFixed(2)
+                                            : comp.status
+                                    }}
+                                    <span v-if="comp.grade"
+                                        >({{ comp.grade }})</span
+                                    >
+                                </td>
+                                <td
+                                    class="border border-slate-200 px-3 py-1.5 text-center font-semibold dark:border-slate-700"
+                                >
+                                    {{ comp.custom_remark }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div
+                    v-else
+                    class="mt-6 grid gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-3 dark:bg-slate-800/60"
+                >
+                    <div>
+                        <p class="text-slate-500">1. Academic Record</p>
+                        <p class="font-bold">
+                            {{ document.snapshot.student.academic_record }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">2. Conduct</p>
+                        <p class="font-bold">
+                            {{ document.snapshot.student.conduct }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">3. Comment</p>
+                        <p class="font-bold">
+                            {{ document.snapshot.student.testimonial_comment }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center">
+                <Link
+                    :href="home()"
+                    class="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                >
+                    Return to Student Result Portal
+                </Link>
+            </div>
+        </div>
+    </div>
+</template>

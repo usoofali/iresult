@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('custom_remark')->nullable();
             $table->timestamps();
 
-            $table->unique(['attempt_id', 'component_id']);
+            $table->unique(['attempt_id', 'component_id'], 'component_results_attempt_component_unique');
         });
     }
 

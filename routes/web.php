@@ -1,10 +1,30 @@
 <?php
 
+use App\Http\Controllers\Admin\AcademicSetupController;
+use App\Http\Controllers\Admin\AssessmentComponentController;
 use App\Http\Controllers\Admin\AuthenticatedSessionController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\ExamDietController;
+use App\Http\Controllers\Admin\OfficialDocumentController;
+use App\Http\Controllers\Admin\PassportImportController;
+use App\Http\Controllers\Admin\ProgramController;
+use App\Http\Controllers\Admin\RegulatoryBodyController;
+use App\Http\Controllers\Admin\ResultImportController;
+use App\Http\Controllers\Admin\ResultPinController;
+use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\Public\DocumentVerificationController;
+use App\Http\Controllers\Student\StudentResultController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', [StudentResultController::class, 'index'])->name('home');
+Route::post('/result-check', [StudentResultController::class, 'authenticate'])
+    ->middleware('throttle:student-login')
+    ->name('student.check');
+Route::get('/result-slip', [StudentResultController::class, 'show'])->name('student.slip');
+Route::post('/result-logout', [StudentResultController::class, 'logout'])->name('student.logout');
+
+// Public QR Document Verification (no authentication required)
+Route::get('/verify/{token}', [DocumentVerificationController::class, 'show'])->name('verify.show');
 
 Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::middleware('guest')->group(function (): void {
@@ -17,5 +37,53 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::middleware(['auth', 'staff'])->group(function (): void {
         Route::get('/', DashboardController::class)->name('dashboard');
         Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+
+        // Academic Setup: Regulatory Bodies, Programmes & Assessment Components
+        Route::get('/academic-setup', AcademicSetupController::class)->name('academic-setup');
+        Route::post('/regulatory-bodies', [RegulatoryBodyController::class, 'store'])->name('regulatory-bodies.store');
+        Route::put('/regulatory-bodies/{regulatoryBody}', [RegulatoryBodyController::class, 'update'])->name('regulatory-bodies.update');
+        Route::delete('/regulatory-bodies/{regulatoryBody}', [RegulatoryBodyController::class, 'destroy'])->name('regulatory-bodies.destroy');
+
+        Route::post('/programs', [ProgramController::class, 'store'])->name('programs.store');
+        Route::put('/programs/{program}', [ProgramController::class, 'update'])->name('programs.update');
+        Route::delete('/programs/{program}', [ProgramController::class, 'destroy'])->name('programs.destroy');
+
+        Route::post('/assessment-components', [AssessmentComponentController::class, 'store'])->name('assessment-components.store');
+        Route::put('/assessment-components/{assessmentComponent}', [AssessmentComponentController::class, 'update'])->name('assessment-components.update');
+        Route::delete('/assessment-components/{assessmentComponent}', [AssessmentComponentController::class, 'destroy'])->name('assessment-components.destroy');
+
+        // Exam Diets
+        Route::get('/exam-diets', [ExamDietController::class, 'index'])->name('exam-diets.index');
+        Route::post('/exam-diets', [ExamDietController::class, 'store'])->name('exam-diets.store');
+        Route::put('/exam-diets/{examDiet}', [ExamDietController::class, 'update'])->name('exam-diets.update');
+        Route::post('/exam-diets/{examDiet}/toggle-publish', [ExamDietController::class, 'togglePublish'])->name('exam-diets.toggle-publish');
+        Route::delete('/exam-diets/{examDiet}', [ExamDietController::class, 'destroy'])->name('exam-diets.destroy');
+
+        // Bulk Result Imports (CSV / XLSX)
+        Route::get('/result-imports', [ResultImportController::class, 'index'])->name('result-imports.index');
+        Route::get('/result-imports/template/{program}', [ResultImportController::class, 'template'])->name('result-imports.template');
+        Route::post('/result-imports/preview', [ResultImportController::class, 'preview'])->name('result-imports.preview');
+        Route::post('/result-imports/commit', [ResultImportController::class, 'commit'])->name('result-imports.commit');
+
+        // Bulk Passport ZIP Upload
+        Route::get('/passport-imports', [PassportImportController::class, 'index'])->name('passport-imports.index');
+        Route::post('/passport-imports', [PassportImportController::class, 'store'])->name('passport-imports.store');
+
+        // PIN Management
+        Route::get('/pins', [ResultPinController::class, 'index'])->name('pins.index');
+        Route::post('/pins/generate', [ResultPinController::class, 'generate'])->name('pins.generate');
+        Route::post('/pins/{resultPin}/reset', [ResultPinController::class, 'reset'])->name('pins.reset');
+        Route::post('/pins/{resultPin}/revoke', [ResultPinController::class, 'revoke'])->name('pins.revoke');
+        Route::get('/pins/export', [ResultPinController::class, 'exportCsv'])->name('pins.export');
+        Route::get('/pins/print', [ResultPinController::class, 'printSheet'])->name('pins.print');
+
+        // Student Directory & Testimonial Evaluations
+        Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+        Route::put('/students/{student}', [StudentController::class, 'update'])->name('students.update');
+
+        // Official Statements of Result & Testimonials (Eligibility-gated)
+        Route::get('/documents', [OfficialDocumentController::class, 'index'])->name('documents.index');
+        Route::get('/documents/preview/{attempt}/{type}', [OfficialDocumentController::class, 'printSingle'])->name('documents.preview');
+        Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');
     });
 });

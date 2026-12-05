@@ -20,7 +20,7 @@ return new class extends Migration
             $table->unsignedInteger('printed_count')->default(1);
             $table->timestamps();
 
-            $table->index(['student_id', 'attempt_id', 'document_type']);
+            $table->index(['student_id', 'attempt_id', 'document_type'], 'issued_docs_student_attempt_type_index');
         });
     }
 

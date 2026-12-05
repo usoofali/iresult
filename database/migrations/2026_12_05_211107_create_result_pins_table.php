@@ -23,7 +23,7 @@ return new class extends Migration
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
 
-            $table->index(['student_id', 'exam_diet_id', 'status']);
+            $table->index(['student_id', 'exam_diet_id', 'status'], 'result_pins_student_diet_status_index');
         });
     }
 

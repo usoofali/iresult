@@ -20,7 +20,7 @@ class AssessmentComponentFactory extends Factory
         return [
             'program_id' => Program::factory(),
             'code' => strtoupper(fake()->unique()->lexify('C???')),
-            'title' => fake()->words(3, true),
+            'title' => fake()->sentence(3),
             'component_type' => ComponentType::Paper,
             'max_score' => 100.00,
             'weight_pct' => null,

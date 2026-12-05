@@ -21,7 +21,7 @@ return new class extends Migration
             $table->timestamp('paid_at')->nullable();
             $table->timestamps();
 
-            $table->index(['student_id', 'exam_diet_id', 'status']);
+            $table->index(['student_id', 'exam_diet_id', 'status'], 'payment_orders_student_diet_status_index');
         });
     }
 

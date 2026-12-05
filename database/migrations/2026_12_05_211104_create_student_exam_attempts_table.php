@@ -23,7 +23,7 @@ return new class extends Migration
             $table->json('raw_import_row_json')->nullable();
             $table->timestamps();
 
-            $table->unique(['student_id', 'exam_diet_id', 'attempt_number']);
+            $table->unique(['student_id', 'exam_diet_id', 'attempt_number'], 'attempts_student_diet_attempt_unique');
             $table->index(['exam_diet_id', 'is_passed']);
         });
     }

@@ -1,0 +1,368 @@
+<script setup lang="ts">
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import {
+    index as documentsIndex,
+    printBatch,
+    printSingle,
+} from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
+import AdminLayout from '@/layouts/AdminLayout.vue';
+
+type AttemptRow = {
+    id: number;
+    exam_number: string;
+    full_name: string;
+    has_passport: boolean;
+    body_code: string | null;
+    cadre_code: string | null;
+    program_name: string | null;
+    exam_diet_title: string | null;
+    exam_year: number | null;
+    attempt_number: number;
+    overall_status: string;
+    is_passed: boolean;
+    statement_printed_count: number;
+    testimonial_printed_count: number;
+};
+
+const props = defineProps<{
+    attempts: {
+        data: AttemptRow[];
+        links: { url: string | null; label: string; active: boolean }[];
+        total: number;
+    };
+    bodies: { id: number; code: string; name: string }[];
+    programs: {
+        id: number;
+        regulatory_body_id: number;
+        name: string;
+        cadre_code: string;
+    }[];
+    diets: {
+        id: number;
+        regulatory_body_id: number;
+        title: string;
+        exam_year: number;
+    }[];
+    filters: {
+        regulatory_body_id: number | null;
+        program_id: number | null;
+        exam_diet_id: number | null;
+        exam_year: number | null;
+        eligibility: string;
+        search: string | null;
+    };
+}>();
+
+const filterState = ref({
+    regulatory_body_id: props.filters.regulatory_body_id ?? '',
+    program_id: props.filters.program_id ?? '',
+    exam_diet_id: props.filters.exam_diet_id ?? '',
+    eligibility: props.filters.eligibility ?? 'passed',
+    search: props.filters.search ?? '',
+});
+
+const issuedDate = ref(new Date().toISOString().slice(0, 10));
+const selectedAttemptIds = ref<number[]>([]);
+
+const eligibleVisibleIds = computed(() =>
+    props.attempts.data.filter((a) => a.is_passed).map((a) => a.id),
+);
+
+const allEligibleSelected = computed(
+    () =>
+        eligibleVisibleIds.value.length > 0 &&
+        eligibleVisibleIds.value.every((id) =>
+            selectedAttemptIds.value.includes(id),
+        ),
+);
+
+function toggleSelectAll() {
+    if (allEligibleSelected.value) {
+        selectedAttemptIds.value = [];
+    } else {
+        selectedAttemptIds.value = [...eligibleVisibleIds.value];
+    }
+}
+
+function applyFilters() {
+    selectedAttemptIds.value = [];
+    router.get(
+        documentsIndex.url(),
+        {
+            regulatory_body_id:
+                filterState.value.regulatory_body_id || undefined,
+            program_id: filterState.value.program_id || undefined,
+            exam_diet_id: filterState.value.exam_diet_id || undefined,
+            eligibility: filterState.value.eligibility || 'passed',
+            search: filterState.value.search || undefined,
+        },
+        { preserveState: true, preserveScroll: true },
+    );
+}
+
+function submitBatch(documentType: 'statement' | 'testimonial') {
+    if (selectedAttemptIds.value.length === 0) {
+        return;
+    }
+
+    router.post(printBatch.url(), {
+        attempt_ids: selectedAttemptIds.value,
+        document_type: documentType,
+        issued_date: issuedDate.value,
+    });
+}
+</script>
+
+<template>
+    <AdminLayout
+        title="Official Statement of Result & Testimonial Printing"
+        subtitle="Generate and batch-print official QR-verified Statements of Result (A4 Portrait) and Testimonials (A4 Landscape). Strictly gated to passed candidates."
+    >
+        <Head title="Official Printing" />
+
+        <section
+            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+        >
+            <form
+                class="grid gap-3 sm:grid-cols-5"
+                @submit.prevent="applyFilters"
+            >
+                <input
+                    v-model="filterState.search"
+                    type="text"
+                    placeholder="Search Exam No. or Name..."
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                />
+                <select
+                    v-model="filterState.regulatory_body_id"
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                >
+                    <option value="">All Bodies</option>
+                    <option
+                        v-for="body in bodies"
+                        :key="body.id"
+                        :value="body.id"
+                    >
+                        {{ body.code }}
+                    </option>
+                </select>
+                <select
+                    v-model="filterState.program_id"
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                >
+                    <option value="">All Programmes</option>
+                    <option
+                        v-for="prog in programs"
+                        :key="prog.id"
+                        :value="prog.id"
+                    >
+                        {{ prog.cadre_code }} — {{ prog.name }}
+                    </option>
+                </select>
+                <select
+                    v-model="filterState.eligibility"
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                >
+                    <option value="passed">Eligible Only (Passed)</option>
+                    <option value="blocked">
+                        Ineligible (Refer/Resit/Repeat)
+                    </option>
+                    <option value="all">All Attempts</option>
+                </select>
+                <button
+                    type="submit"
+                    class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
+                >
+                    Filter ({{ attempts.total }})
+                </button>
+            </form>
+
+            <!-- Batch Print Bar -->
+            <div
+                class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950"
+            >
+                <div class="flex flex-wrap items-center gap-4 text-xs">
+                    <span
+                        class="font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                        Selected: {{ selectedAttemptIds.length }} candidate(s)
+                    </span>
+                    <label class="inline-flex items-center gap-2">
+                        <span
+                            class="font-medium text-slate-600 dark:text-slate-400"
+                            >Issue Date:</span
+                        >
+                        <input
+                            v-model="issuedDate"
+                            type="date"
+                            class="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                        />
+                    </label>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        :disabled="selectedAttemptIds.length === 0"
+                        class="rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
+                        @click="submitBatch('statement')"
+                    >
+                        Batch Print Statements
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="selectedAttemptIds.length === 0"
+                        class="rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-40"
+                        @click="submitBatch('testimonial')"
+                    >
+                        Batch Print Testimonials
+                    </button>
+                </div>
+            </div>
+
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead
+                        class="border-b border-slate-200 text-slate-500 dark:border-slate-800"
+                    >
+                        <tr>
+                            <th class="py-2 pr-3">
+                                <input
+                                    type="checkbox"
+                                    :checked="allEligibleSelected"
+                                    class="h-4 w-4 rounded border-slate-300"
+                                    @change="toggleSelectAll"
+                                />
+                            </th>
+                            <th class="py-2 pr-3">Exam Number</th>
+                            <th class="py-2 pr-3">Candidate Name</th>
+                            <th class="py-2 pr-3">Body / Cadre</th>
+                            <th class="py-2 pr-3">Status</th>
+                            <th class="py-2 pr-3">Passport</th>
+                            <th class="py-2 pr-3">Prints</th>
+                            <th class="py-2 text-right">Official Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="row in attempts.data"
+                            :key="row.id"
+                            class="border-b border-slate-100 last:border-0 dark:border-slate-800"
+                        >
+                            <td class="py-2 pr-3">
+                                <input
+                                    v-if="row.is_passed"
+                                    v-model="selectedAttemptIds"
+                                    type="checkbox"
+                                    :value="row.id"
+                                    class="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                                />
+                            </td>
+                            <td class="py-2 pr-3 font-semibold">
+                                {{ row.exam_number }}
+                            </td>
+                            <td class="py-2 pr-3">{{ row.full_name }}</td>
+                            <td class="py-2 pr-3">
+                                {{ row.body_code }} / {{ row.cadre_code }}
+                            </td>
+                            <td class="py-2 pr-3">
+                                <span
+                                    class="rounded-full px-2 py-0.5 font-semibold"
+                                    :class="
+                                        row.is_passed
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : 'bg-red-100 text-red-800'
+                                    "
+                                >
+                                    {{ row.overall_status }}
+                                </span>
+                            </td>
+                            <td class="py-2 pr-3">
+                                <span
+                                    :class="
+                                        row.has_passport
+                                            ? 'text-emerald-700'
+                                            : 'text-amber-700'
+                                    "
+                                >
+                                    {{
+                                        row.has_passport
+                                            ? 'Uploaded'
+                                            : 'Missing'
+                                    }}
+                                </span>
+                            </td>
+                            <td class="py-2 pr-3 text-slate-500">
+                                Stmt: {{ row.statement_printed_count }} / Test:
+                                {{ row.testimonial_printed_count }}
+                            </td>
+                            <td class="space-x-2 py-2 text-right font-semibold">
+                                <template v-if="row.is_passed">
+                                    <Link
+                                        :href="
+                                            printSingle.url(
+                                                {
+                                                    attempt: row.id,
+                                                    type: 'statement',
+                                                },
+                                                {
+                                                    query: {
+                                                        issued_date: issuedDate,
+                                                    },
+                                                },
+                                            )
+                                        "
+                                        class="text-emerald-700 hover:underline dark:text-emerald-400"
+                                    >
+                                        Statement
+                                    </Link>
+                                    <Link
+                                        :href="
+                                            printSingle.url(
+                                                {
+                                                    attempt: row.id,
+                                                    type: 'testimonial',
+                                                },
+                                                {
+                                                    query: {
+                                                        issued_date: issuedDate,
+                                                    },
+                                                },
+                                            )
+                                        "
+                                        class="text-amber-700 hover:underline dark:text-amber-400"
+                                    >
+                                        Testimonial
+                                    </Link>
+                                </template>
+                                <span v-else class="text-slate-400">
+                                    Blocked ({{ row.overall_status }})
+                                </span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div
+                v-if="attempts.links.length > 3"
+                class="mt-4 flex flex-wrap gap-1"
+            >
+                <template v-for="(link, idx) in attempts.links" :key="idx">
+                    <Link
+                        v-if="link.url"
+                        :href="link.url"
+                        class="rounded border px-2.5 py-1 text-xs"
+                        :class="
+                            link.active
+                                ? 'border-emerald-800 bg-emerald-800 text-white'
+                                : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        "
+                        v-html="link.label"
+                    />
+                </template>
+            </div>
+        </section>
+    </AdminLayout>
+</template>

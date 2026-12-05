@@ -1,0 +1,315 @@
+<script setup lang="ts">
+import { Head, Link } from '@inertiajs/vue3';
+import { index as documentsIndex } from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
+
+type PrintableTestimonial = {
+    id: number;
+    verification_token: string;
+    verification_url: string;
+    qr_svg: string;
+    issued_date: string;
+    snapshot: {
+        issued_date_slash: string;
+        student: {
+            exam_number: string;
+            full_name: string;
+            entry_year: number | null;
+            graduation_year: number | null;
+            academic_record: string;
+            conduct: string;
+            testimonial_comment: string;
+        };
+        program: {
+            name: string;
+        };
+        exam_diet: {
+            exam_year: number;
+        };
+    };
+};
+
+defineProps<{
+    documents: PrintableTestimonial[];
+}>();
+
+function triggerPrint() {
+    window.print();
+}
+</script>
+
+<template>
+    <div
+        class="min-h-screen bg-slate-200 py-6 text-slate-900 print:bg-white print:py-0"
+    >
+        <Head title="Print Official Testimonials" />
+
+        <div
+            class="mx-auto mb-4 flex max-w-[297mm] items-center justify-between rounded-xl bg-white px-5 py-3 shadow-sm print:hidden"
+        >
+            <Link
+                :href="documentsIndex.url()"
+                class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+                Back to Official Documents
+            </Link>
+            <div class="flex items-center gap-3">
+                <span class="text-xs font-medium text-slate-500">
+                    {{ documents.length }} Testimonial(s) ready (A4 Landscape)
+                </span>
+                <button
+                    type="button"
+                    class="rounded-lg bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
+                    @click="triggerPrint"
+                >
+                    Print A4 Testimonials
+                </button>
+            </div>
+        </div>
+
+        <div class="space-y-8 print:space-y-0">
+            <article
+                v-for="doc in documents"
+                :key="doc.id"
+                class="testimonial-sheet relative mx-auto box-border flex h-[210mm] w-[297mm] flex-col justify-between overflow-hidden bg-[#f8f9f5] p-[12mm] shadow-xl print:m-0 print:shadow-none"
+            >
+                <!-- Geometric Green / Red Frame matching testimonial.jpg -->
+                <div
+                    class="pointer-events-none absolute inset-[4mm] border-[6px] border-[#1f3b2c]"
+                />
+                <div
+                    class="pointer-events-none absolute inset-[8mm] rounded-2xl border-2 border-[#b91c1c]"
+                />
+                <!-- Top-left corner diagonal red/green accent -->
+                <div
+                    class="pointer-events-none absolute -top-10 -left-10 h-44 w-44 rotate-45 bg-[#1f3b2c]"
+                />
+                <div
+                    class="pointer-events-none absolute -top-6 -left-6 h-32 w-32 rotate-45 border-4 border-[#b91c1c] bg-[#b91c1c]/85"
+                />
+                <!-- Bottom-right corner diagonal red/green accent -->
+                <div
+                    class="pointer-events-none absolute -right-10 -bottom-10 h-44 w-44 rotate-45 bg-[#1f3b2c]"
+                />
+                <div
+                    class="pointer-events-none absolute -right-6 -bottom-6 h-32 w-32 rotate-45 border-4 border-[#b91c1c] bg-[#b91c1c]/85"
+                />
+
+                <!-- Circular School Watermark -->
+                <img
+                    src="/images/school-logo.png"
+                    alt=""
+                    aria-hidden="true"
+                    class="pointer-events-none absolute top-1/2 left-1/2 h-[95mm] w-[95mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.1]"
+                />
+
+                <!-- Content -->
+                <div
+                    class="relative z-10 flex flex-1 flex-col justify-between px-[14mm] py-[8mm]"
+                >
+                    <!-- Header -->
+                    <div class="flex items-center gap-6">
+                        <img
+                            src="/images/school-logo.png"
+                            alt="CSHT Gusau Logo"
+                            class="h-24 w-24 shrink-0 rounded-full bg-white object-contain p-1 shadow-xs"
+                        />
+                        <div class="flex-1 text-center">
+                            <h1
+                                class="font-sans text-[28px] leading-tight font-black tracking-tight text-[#1e3a5f] uppercase"
+                            >
+                                Community School of Health
+                                <br />
+                                Technology Gusau
+                            </h1>
+                            <p
+                                class="mt-1 text-[13px] font-semibold text-[#991b1b]"
+                            >
+                                ADDRESS: No. 004, Janyau Along Gidan Dawa Road,
+                                <br />
+                                Gusau, Zamfara State
+                            </p>
+                        </div>
+                        <div class="w-24 shrink-0" />
+                    </div>
+
+                    <!-- Title & Body -->
+                    <div class="mx-auto w-full max-w-[235mm] text-center">
+                        <h2
+                            class="font-serif text-[42px] leading-none text-[#b91c1c] italic underline decoration-[#b91c1c]/60 underline-offset-8"
+                        >
+                            Testimonial
+                        </h2>
+
+                        <div
+                            class="mt-5 space-y-2.5 text-[15px] text-slate-900"
+                        >
+                            <p class="font-medium">This is to certify that</p>
+
+                            <p
+                                class="mx-auto max-w-[190mm] border-b border-slate-700 pb-0.5 font-serif text-[22px] font-bold text-[#1f3b2c] italic"
+                            >
+                                {{ doc.snapshot.student.full_name }}
+                            </p>
+
+                            <p class="flex items-baseline justify-center gap-3">
+                                <span class="font-medium">With Exams No:</span>
+                                <span
+                                    class="min-w-[85mm] border-b border-slate-700 px-3 font-serif text-[18px] font-bold text-[#b91c1c] italic"
+                                >
+                                    {{ doc.snapshot.student.exam_number }}
+                                </span>
+                            </p>
+
+                            <p class="font-medium">
+                                Has completed all prescribed course of study,
+                                sat and pass his/her
+                            </p>
+
+                            <p class="flex items-baseline justify-center gap-3">
+                                <span class="font-medium"
+                                    >final Examination for :</span
+                                >
+                                <span
+                                    class="min-w-[125mm] border-b border-slate-700 px-3 font-serif text-[18px] font-bold text-[#1e3a5f] italic"
+                                >
+                                    {{ doc.snapshot.program.name }}
+                                </span>
+                            </p>
+
+                            <p
+                                class="flex items-baseline justify-center gap-4 pt-1"
+                            >
+                                <span class="font-medium">From</span>
+                                <span
+                                    class="min-w-[32mm] border-b border-slate-700 px-2 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                >
+                                    {{
+                                        doc.snapshot.student.entry_year ??
+                                        doc.snapshot.exam_diet.exam_year - 3
+                                    }}
+                                </span>
+                                <span class="font-medium">To</span>
+                                <span
+                                    class="min-w-[32mm] border-b border-slate-700 px-2 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                >
+                                    {{
+                                        doc.snapshot.student.graduation_year ??
+                                        doc.snapshot.exam_diet.exam_year
+                                    }}
+                                </span>
+                            </p>
+
+                            <p class="pt-1 font-medium">
+                                During the period of study he/she was found to
+                                possess the following qualities:
+                            </p>
+                        </div>
+
+                        <!-- Evaluations -->
+                        <div
+                            class="mx-auto mt-4 max-w-[165mm] space-y-2 text-left text-[15px]"
+                        >
+                            <div class="flex items-baseline gap-3">
+                                <span class="w-44 shrink-0 font-semibold"
+                                    >1. Academic Record</span
+                                >
+                                <span
+                                    class="flex-1 border-b border-slate-700 px-3 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                >
+                                    {{ doc.snapshot.student.academic_record }}
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-3">
+                                <span class="w-44 shrink-0 font-semibold"
+                                    >2. Conduct:</span
+                                >
+                                <span
+                                    class="flex-1 border-b border-slate-700 px-3 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                >
+                                    {{ doc.snapshot.student.conduct }}
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-3">
+                                <span class="w-44 shrink-0 font-semibold"
+                                    >3. Comment:</span
+                                >
+                                <span
+                                    class="flex-1 border-b border-slate-700 px-3 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                >
+                                    {{
+                                        doc.snapshot.student.testimonial_comment
+                                    }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer -->
+                    <div class="mt-4 flex items-end justify-between gap-6">
+                        <div class="w-56 text-center">
+                            <p
+                                class="border-b border-slate-800 pb-0.5 font-serif text-[15px] text-[#1e3a5f] italic"
+                            >
+                                {{ doc.issued_date }}
+                            </p>
+                            <p
+                                class="mt-1 text-[12px] font-bold tracking-wider text-slate-800 uppercase"
+                            >
+                                Date
+                            </p>
+                        </div>
+
+                        <div class="flex flex-col items-center">
+                            <div
+                                class="h-[25mm] w-[25mm] border border-slate-300 bg-white p-0.5"
+                                v-html="doc.qr_svg"
+                            />
+                            <p
+                                class="mt-0.5 font-mono text-[8px] text-slate-500"
+                            >
+                                {{ doc.verification_token }}
+                            </p>
+                        </div>
+
+                        <div class="w-60 text-center">
+                            <img
+                                src="/images/provost-signature.png"
+                                alt="Provost Signature"
+                                class="mx-auto -mb-2 h-12 object-contain"
+                            />
+                            <p
+                                class="border-t border-slate-800 pt-1 text-[12px] font-bold tracking-wider text-slate-800 uppercase"
+                            >
+                                Provost's Signature
+                            </p>
+                            <p
+                                class="mt-1 text-[10px] font-semibold text-slate-700 italic"
+                            >
+                                Any alteration renders it invalid
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 0;
+    }
+
+    .testimonial-sheet {
+        page-break-after: always;
+        break-after: page;
+    }
+
+    .testimonial-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+    }
+}
+</style>
