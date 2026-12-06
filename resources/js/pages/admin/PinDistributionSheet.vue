@@ -30,22 +30,24 @@ function printPage() {
 </script>
 
 <template>
-    <div class="min-h-screen bg-white p-6 text-slate-900">
+    <div
+        class="min-h-screen bg-white px-4 py-5 text-slate-900 sm:p-6 print:p-0"
+    >
         <Head title="PIN Distribution Sheet" />
 
         <div class="mx-auto max-w-5xl">
             <div
-                class="mb-6 flex items-center justify-between border-b border-slate-300 pb-4 print:hidden"
+                class="mb-6 flex flex-col gap-3 border-b border-slate-300 pb-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
             >
                 <Link
                     :href="pinsIndex.url()"
-                    class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700"
+                    class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-center text-xs font-semibold text-slate-700 sm:w-auto"
                 >
                     Back to PIN Management
                 </Link>
                 <button
                     type="button"
-                    class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white"
+                    class="w-full rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white sm:w-auto"
                     @click="printPage"
                 >
                     Print PIN Sheet
@@ -66,58 +68,60 @@ function printPage() {
                 </p>
             </div>
 
-            <table
-                class="w-full border-collapse border border-slate-400 text-left text-xs"
-            >
-                <thead>
-                    <tr class="bg-slate-100">
-                        <th class="border border-slate-400 px-2.5 py-1.5">
-                            S/N
-                        </th>
-                        <th class="border border-slate-400 px-2.5 py-1.5">
-                            Exam Number
-                        </th>
-                        <th class="border border-slate-400 px-2.5 py-1.5">
-                            Candidate Name
-                        </th>
-                        <th class="border border-slate-400 px-2.5 py-1.5">
-                            Exam Diet
-                        </th>
-                        <th class="border border-slate-400 px-2.5 py-1.5">
-                            Result PIN
-                        </th>
-                        <th class="border border-slate-400 px-2.5 py-1.5">
-                            Batch Ref
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="row in pins" :key="row.sn">
-                        <td class="border border-slate-300 px-2.5 py-1.5">
-                            {{ row.sn }}
-                        </td>
-                        <td
-                            class="border border-slate-300 px-2.5 py-1.5 font-semibold"
-                        >
-                            {{ row.exam_number }}
-                        </td>
-                        <td class="border border-slate-300 px-2.5 py-1.5">
-                            {{ row.full_name }}
-                        </td>
-                        <td class="border border-slate-300 px-2.5 py-1.5">
-                            {{ row.exam_diet_title }}
-                        </td>
-                        <td
-                            class="border border-slate-300 px-2.5 py-1.5 font-mono font-bold"
-                        >
-                            {{ row.pin_code }}
-                        </td>
-                        <td class="border border-slate-300 px-2.5 py-1.5">
-                            {{ row.batch_reference ?? '—' }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+            <div class="overflow-x-auto">
+                <table
+                    class="w-full border-collapse border border-slate-400 text-left text-xs"
+                >
+                    <thead>
+                        <tr class="bg-slate-100">
+                            <th class="border border-slate-400 px-2.5 py-1.5">
+                                S/N
+                            </th>
+                            <th class="border border-slate-400 px-2.5 py-1.5">
+                                Exam Number
+                            </th>
+                            <th class="border border-slate-400 px-2.5 py-1.5">
+                                Candidate Name
+                            </th>
+                            <th class="border border-slate-400 px-2.5 py-1.5">
+                                Exam Diet
+                            </th>
+                            <th class="border border-slate-400 px-2.5 py-1.5">
+                                Result PIN
+                            </th>
+                            <th class="border border-slate-400 px-2.5 py-1.5">
+                                Batch Ref
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="row in pins" :key="row.sn">
+                            <td class="border border-slate-300 px-2.5 py-1.5">
+                                {{ row.sn }}
+                            </td>
+                            <td
+                                class="border border-slate-300 px-2.5 py-1.5 font-semibold"
+                            >
+                                {{ row.exam_number }}
+                            </td>
+                            <td class="border border-slate-300 px-2.5 py-1.5">
+                                {{ row.full_name }}
+                            </td>
+                            <td class="border border-slate-300 px-2.5 py-1.5">
+                                {{ row.exam_diet_title }}
+                            </td>
+                            <td
+                                class="border border-slate-300 px-2.5 py-1.5 font-mono font-bold"
+                            >
+                                {{ row.pin_code }}
+                            </td>
+                            <td class="border border-slate-300 px-2.5 py-1.5">
+                                {{ row.batch_reference ?? '—' }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </template>

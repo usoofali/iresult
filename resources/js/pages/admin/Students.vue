@@ -108,21 +108,21 @@ function saveEdit() {
         <Head title="Students" />
 
         <section
-            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <form
-                class="mb-4 grid gap-3 sm:grid-cols-4"
+                class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
                 @submit.prevent="applyFilter"
             >
                 <input
                     v-model="filterState.search"
                     type="text"
                     placeholder="Search Exam No. or Name..."
-                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                 />
                 <select
                     v-model="filterState.program_id"
-                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                 >
                     <option value="">All Programmes</option>
                     <option
@@ -134,18 +134,18 @@ function saveEdit() {
                     </option>
                 </select>
                 <label
-                    class="inline-flex items-center gap-2 px-2 text-xs font-medium"
+                    class="inline-flex min-w-0 items-center gap-2 py-1 text-xs font-medium sm:px-2"
                 >
                     <input
                         v-model="filterState.missing_passport"
                         type="checkbox"
-                        class="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                        class="h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-700"
                     />
-                    Missing passport only
+                    <span>Missing passport only</span>
                 </label>
                 <button
                     type="submit"
-                    class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
+                    class="w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
                 >
                     Filter ({{ students.total }})
                 </button>

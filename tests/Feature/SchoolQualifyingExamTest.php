@@ -198,7 +198,7 @@ test('qualifying statement printing enforces pass eligibility, supports prg batc
         ]));
 
     $single->assertOk();
-    $single->assertSee('School Qualifying Examination Statement of Result');
+    $single->assertSee('School Qualifying Examinations');
     $single->assertSee('CSHT/MLT/23/010');
     $single->assertSee('Distinction');
 
@@ -225,7 +225,7 @@ test('qualifying statement printing enforces pass eligibility, supports prg batc
     auth()->logout();
     $verify = $this->get(route('verify.show', $issuedOne->verification_token));
     $verify->assertOk();
-    $verify->assertSee('School Qualifying Examination Statement of Result');
+    $verify->assertSee('School Qualifying Examinations');
     $verify->assertSee('CSHT/MLT/23/010');
     $verify->assertSee('Distinction');
 });

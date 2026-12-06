@@ -79,13 +79,13 @@ function handleDestroy(id: number) {
         <Head title="Exam Diets" />
 
         <section
-            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <h2 class="text-base font-semibold text-slate-900 dark:text-white">
                 Create Examination Diet
             </h2>
             <form
-                class="mt-4 grid gap-4 sm:grid-cols-3"
+                class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3"
                 @submit.prevent="submitDiet"
             >
                 <div>
@@ -200,21 +200,23 @@ function handleDestroy(id: number) {
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between sm:col-span-3">
+                <div
+                    class="flex flex-col items-start gap-3 sm:col-span-3 sm:flex-row sm:items-center sm:justify-between"
+                >
                     <label
                         class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300"
                     >
                         <input
                             v-model="form.is_published"
                             type="checkbox"
-                            class="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                            class="h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-700"
                         />
-                        Publish immediately for student checking
+                        <span>Publish immediately for student checking</span>
                     </label>
                     <button
                         type="submit"
                         :disabled="form.processing"
-                        class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+                        class="w-full rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60 sm:w-auto"
                     >
                         Create Exam Diet
                     </button>

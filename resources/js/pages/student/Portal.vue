@@ -51,39 +51,32 @@ function submit() {
             class="border-b-4 border-amber-500 bg-linear-to-r from-emerald-900 to-emerald-800 px-4 py-4 text-white shadow-md"
         >
             <div
-                class="mx-auto flex max-w-5xl items-center justify-between gap-4"
+                class="mx-auto flex max-w-5xl flex-col items-center gap-3 text-center sm:flex-row sm:text-left"
             >
-                <div class="flex items-center gap-3.5">
-                    <img
-                        :src="institution.logo_path"
-                        :alt="institution.institution_name"
-                        class="h-14 w-14 rounded-full bg-white object-contain p-1 shadow-sm"
-                    />
-                    <div>
-                        <h1
-                            class="text-base font-bold tracking-wide uppercase sm:text-xl"
-                        >
-                            {{ institution.institution_name }}
-                        </h1>
-                        <p class="text-xs text-emerald-100/90 sm:text-sm">
-                            Unified Student Examination Result Checking Portal
-                        </p>
-                    </div>
+                <img
+                    :src="institution.logo_path"
+                    :alt="institution.institution_name"
+                    class="h-14 w-14 shrink-0 rounded-full bg-white object-contain p-1 shadow-sm"
+                />
+                <div class="min-w-0">
+                    <h1
+                        class="text-base font-bold tracking-wide uppercase sm:text-xl"
+                    >
+                        {{ institution.institution_name }}
+                    </h1>
+                    <p class="text-xs text-emerald-100/90 sm:text-sm">
+                        Unified Student Examination Result Checking Portal
+                    </p>
                 </div>
-
-                <Link
-                    :href="adminLogin()"
-                    class="shrink-0 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-                >
-                    Staff Login
-                </Link>
             </div>
         </header>
 
-        <main class="flex flex-1 items-center justify-center px-4 py-10">
-            <div class="w-full max-w-md">
+        <main
+            class="flex flex-1 items-center justify-center px-4 py-6 sm:py-10"
+        >
+            <div class="w-full max-w-md min-w-0">
                 <div
-                    class="rounded-2xl border border-slate-200 bg-white p-7 shadow-lg sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+                    class="rounded-2xl border border-slate-200 bg-white p-5 shadow-lg sm:p-8 dark:border-slate-800 dark:bg-slate-900"
                 >
                     <div class="mb-6 text-center">
                         <img
@@ -214,10 +207,23 @@ function submit() {
         </main>
 
         <footer
-            class="border-t border-slate-200 bg-slate-100 px-4 py-4 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+            class="border-t border-slate-200 bg-slate-100 px-4 py-5 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
         >
-            &copy; {{ new Date().getFullYear() }}
-            {{ institution.institution_name }} — {{ institution.address }}.
+            <div
+                class="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 sm:flex-row"
+            >
+                <p>
+                    &copy; {{ new Date().getFullYear() }}
+                    {{ institution.institution_name }} —
+                    {{ institution.address }}.
+                </p>
+                <Link
+                    :href="adminLogin()"
+                    class="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-800 dark:text-emerald-300 dark:hover:bg-slate-700"
+                >
+                    Login
+                </Link>
+            </div>
         </footer>
     </div>
 </template>

@@ -259,7 +259,7 @@ function submitZip() {
         </section>
 
         <section
-            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <h2 class="text-base font-semibold text-slate-900 dark:text-white">
                 Upload Passport Archive
@@ -273,10 +273,10 @@ function submitZip() {
             </p>
 
             <form
-                class="mt-4 flex flex-wrap items-end gap-4"
+                class="mt-4 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4"
                 @submit.prevent="submitZip"
             >
-                <div class="min-w-64 flex-1">
+                <div class="w-full min-w-0 flex-1">
                     <label
                         class="block text-xs font-medium text-slate-600 dark:text-slate-400"
                     >
@@ -288,7 +288,7 @@ function submitZip() {
                         accept=".zip"
                         required
                         :disabled="isBusy"
-                        class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800"
+                        class="mt-1 block w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800"
                         @change="onFileSelect"
                     />
                     <p v-if="displayedError" class="mt-1 text-xs text-red-600">
@@ -299,7 +299,7 @@ function submitZip() {
                 <button
                     type="submit"
                     :disabled="isBusy"
-                    class="rounded-lg bg-emerald-800 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+                    class="w-full rounded-lg bg-emerald-800 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60 sm:w-auto"
                 >
                     <template v-if="chunkPhase === 'uploading'">
                         Uploading {{ uploadPercent }}%...

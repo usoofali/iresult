@@ -273,10 +273,10 @@ function removeResult(id: number) {
             </Link>
         </template>
 
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid min-w-0 gap-6 lg:grid-cols-2">
             <!-- Bulk Import -->
             <section
-                class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
             >
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2
@@ -399,7 +399,7 @@ function removeResult(id: number) {
 
             <!-- Single Candidate Quick Entry -->
             <section
-                class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
             >
                 <h2
                     class="text-base font-semibold text-slate-900 dark:text-white"
@@ -654,21 +654,21 @@ function removeResult(id: number) {
 
         <!-- Saved Records -->
         <section
-            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <form
-                class="grid gap-3 sm:grid-cols-4"
+                class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
                 @submit.prevent="applyFilters"
             >
                 <input
                     v-model="filterState.search"
                     type="text"
                     placeholder="Search Matric No. or Name..."
-                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                 />
                 <select
                     v-model="filterState.program_id"
-                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                 >
                     <option value="">All Programmes</option>
                     <option
@@ -681,7 +681,7 @@ function removeResult(id: number) {
                 </select>
                 <select
                     v-model="filterState.graduation_session"
-                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                 >
                     <option value="">All Sessions</option>
                     <option v-for="sess in sessions" :key="sess" :value="sess">
@@ -690,7 +690,7 @@ function removeResult(id: number) {
                 </select>
                 <button
                     type="submit"
-                    class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
+                    class="w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
                 >
                     Filter ({{ results.total }})
                 </button>

@@ -151,10 +151,10 @@ function confirmCommit() {
             </div>
 
             <form
-                class="mt-4 grid gap-4 sm:grid-cols-2"
+                class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
                 @submit.prevent="submitPreview"
             >
-                <div>
+                <div class="min-w-0">
                     <label
                         class="block text-xs font-medium text-slate-600 dark:text-slate-400"
                     >

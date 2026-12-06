@@ -134,11 +134,11 @@ function printSlip() {
         <Head :title="`Result Notification — ${slip.student.exam_number}`" />
 
         <div
-            class="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none"
+            class="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-5 shadow-md sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-4 print:shadow-none"
         >
             <!-- Letterhead -->
             <div
-                class="flex flex-col items-center justify-between gap-4 border-b-4 pb-4 text-center sm:flex-row sm:text-left"
+                class="flex flex-col items-center justify-between gap-4 border-b-4 pb-4 text-center sm:flex-row sm:text-left print:flex-row print:text-left"
                 :style="{ borderColor: slip.regulatory_body.primary_color }"
             >
                 <img
@@ -231,9 +231,11 @@ function printSlip() {
 
             <!-- Candidate Metadata -->
             <div
-                class="mb-5 flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center"
+                class="mb-5 flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center print:flex-row print:items-center"
             >
-                <div class="grid flex-1 gap-2.5 text-xs sm:grid-cols-2">
+                <div
+                    class="grid flex-1 gap-2.5 text-xs sm:grid-cols-2 print:grid-cols-2"
+                >
                     <div>
                         <span class="font-semibold text-slate-500"
                             >Candidate Name:</span
@@ -628,7 +630,7 @@ function printSlip() {
 
             <!-- Signatures -->
             <div
-                class="mt-8 flex flex-col items-center justify-between gap-6 border-t border-slate-200 pt-6 sm:flex-row"
+                class="mt-8 flex flex-col items-center justify-between gap-6 border-t border-slate-200 pt-6 sm:flex-row print:flex-row"
             >
                 <div class="w-56 text-center">
                     <div class="h-10 border-b border-dashed border-slate-400" />
@@ -672,3 +674,12 @@ function printSlip() {
         </div>
     </div>
 </template>
+
+<style scoped>
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 15mm;
+    }
+}
+</style>

@@ -2,6 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { destroy } from '@/actions/App/Http/Controllers/Admin/AuthenticatedSessionController';
+import { home } from '@/routes';
 import { academicSetup, dashboard } from '@/routes/admin';
 import { index as documentsIndex } from '@/routes/admin/documents';
 import { index as examDietsIndex } from '@/routes/admin/exam-diets';
@@ -11,6 +12,7 @@ import { index as qualifyingResultsIndex } from '@/routes/admin/qualifying-resul
 import { index as resultImportsIndex } from '@/routes/admin/result-imports';
 import { edit as settingsEdit } from '@/routes/admin/settings';
 import { index as studentsIndex } from '@/routes/admin/students';
+import { index as verifyIndex } from '@/routes/verify';
 import type { Auth, FlashMessages, InstitutionSettings } from '@/types';
 
 defineProps<{
@@ -92,34 +94,34 @@ const navItems = computed(() => {
 
 <template>
     <div
-        class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
+        class="flex min-h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
     >
         <header
             class="border-b border-emerald-950/20 bg-emerald-900 text-white shadow-sm print:hidden"
         >
             <div
-                class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8"
+                class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 lg:px-8"
             >
-                <div class="flex items-center gap-3">
+                <div class="flex min-w-0 items-center gap-3">
                     <img
                         :src="institution.logo_path"
                         :alt="institution.institution_short_name"
-                        class="h-10 w-10 rounded-full bg-white object-contain p-1"
+                        class="h-10 w-10 shrink-0 rounded-full bg-white object-contain p-1"
                     />
-                    <div>
+                    <div class="min-w-0">
                         <p
-                            class="text-sm font-bold tracking-tight sm:text-base"
+                            class="truncate text-sm font-bold tracking-tight sm:text-base"
                         >
                             {{ institution.institution_short_name }} — Exam
                             Management Portal
                         </p>
-                        <p class="text-xs text-emerald-100/85">
+                        <p class="truncate text-xs text-emerald-100/85">
                             {{ institution.address }}
                         </p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3">
+                <div class="flex shrink-0 items-center gap-2 sm:gap-3">
                     <div v-if="user" class="hidden text-right sm:block">
                         <p class="text-sm font-semibold">{{ user.name }}</p>
                         <p
@@ -128,20 +130,42 @@ const navItems = computed(() => {
                             {{ user.role.replace('_', ' ') }}
                         </p>
                     </div>
-                    <Link
-                        :href="destroy()"
-                        method="post"
-                        as="button"
-                        class="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25"
-                    >
-                        Sign Out
-                    </Link>
                     <button
                         type="button"
-                        class="rounded-lg border border-white/25 px-2.5 py-1.5 text-xs font-medium lg:hidden"
+                        aria-label="Toggle navigation menu"
+                        :aria-expanded="mobileNavOpen"
+                        class="inline-flex items-center justify-center rounded-lg border border-white/25 p-2 text-white transition hover:bg-white/10 lg:hidden"
                         @click="mobileNavOpen = !mobileNavOpen"
                     >
-                        Menu
+                        <svg
+                            v-if="!mobileNavOpen"
+                            class="h-5 w-5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <line x1="3" y1="6" x2="21" y2="6" />
+                            <line x1="3" y1="12" x2="21" y2="12" />
+                            <line x1="3" y1="18" x2="21" y2="18" />
+                        </svg>
+                        <svg
+                            v-else
+                            class="h-5 w-5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
                     </button>
                 </div>
             </div>
@@ -166,17 +190,28 @@ const navItems = computed(() => {
                     >
                         {{ item.label }}
                     </Link>
+
+                    <Link
+                        :href="destroy()"
+                        method="post"
+                        as="button"
+                        class="mt-1 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-left text-xs font-semibold text-white transition hover:bg-white/20 sm:text-sm lg:mt-0 lg:ml-auto lg:text-center"
+                    >
+                        Sign Out
+                    </Link>
                 </div>
             </nav>
         </header>
 
-        <main class="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 lg:px-8">
+        <main
+            class="mx-auto w-full max-w-7xl min-w-0 flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-7 lg:px-8"
+        >
             <div
-                class="flex flex-wrap items-end justify-between gap-4 print:hidden"
+                class="flex flex-col items-start justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4 print:hidden"
             >
-                <div>
+                <div class="min-w-0">
                     <h1
-                        class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white"
+                        class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white"
                     >
                         {{ title }}
                     </h1>
@@ -208,5 +243,32 @@ const navItems = computed(() => {
 
             <slot />
         </main>
+
+        <footer
+            class="border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-600 sm:px-6 lg:px-8 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 print:hidden"
+        >
+            <div
+                class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left"
+            >
+                <p>
+                    &copy; {{ new Date().getFullYear() }}
+                    {{ institution.institution_name }} — Exam Management Portal.
+                </p>
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <Link
+                        :href="home.url()"
+                        class="font-medium hover:text-emerald-800 dark:hover:text-emerald-300"
+                    >
+                        Student Portal
+                    </Link>
+                    <Link
+                        :href="verifyIndex.url()"
+                        class="font-medium hover:text-emerald-800 dark:hover:text-emerald-300"
+                    >
+                        Document Verification
+                    </Link>
+                </div>
+            </div>
+        </footer>
     </div>
 </template>

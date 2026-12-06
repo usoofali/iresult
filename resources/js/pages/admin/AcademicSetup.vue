@@ -273,19 +273,64 @@ function removeComponent(id: number) {
         preserveScroll: true,
     });
 }
+
+const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
 </script>
 
 <template>
     <AdminLayout
         title="Academic Setup"
-        subtitle="Configure regulatory bodies (including MLSCN or new boards), programmes, grading modes, and assessment components."
+        subtitle="Configure regulatory bodies, programmes & assessment components, and CGPA grading systems."
     >
         <Head title="Academic Setup" />
 
-        <div class="grid gap-6 lg:grid-cols-2">
+        <!-- Setup Tabs -->
+        <div
+            class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:flex-wrap dark:border-slate-800 dark:bg-slate-900"
+        >
+            <button
+                type="button"
+                class="w-full rounded-lg px-4 py-2 text-center text-xs font-semibold transition sm:w-auto"
+                :class="
+                    activeTab === 'bodies'
+                        ? 'bg-emerald-800 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                "
+                @click="activeTab = 'bodies'"
+            >
+                Regulatory Bodies ({{ bodies.length }})
+            </button>
+            <button
+                type="button"
+                class="w-full rounded-lg px-4 py-2 text-center text-xs font-semibold transition sm:w-auto"
+                :class="
+                    activeTab === 'programs'
+                        ? 'bg-emerald-800 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                "
+                @click="activeTab = 'programs'"
+            >
+                Programmes &amp; Components
+            </button>
+            <button
+                type="button"
+                class="w-full rounded-lg px-4 py-2 text-center text-xs font-semibold transition sm:w-auto"
+                :class="
+                    activeTab === 'grading'
+                        ? 'bg-emerald-800 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                "
+                @click="activeTab = 'grading'"
+            >
+                CGPA Grading Systems ({{ gradingSystems.length }})
+            </button>
+        </div>
+
+        <!-- Tab 1: Regulatory Bodies -->
+        <div v-if="activeTab === 'bodies'" class="space-y-6">
             <!-- Create Regulatory Body -->
             <section
-                class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
             >
                 <h2
                     class="text-base font-semibold text-slate-900 dark:text-white"
@@ -381,9 +426,65 @@ function removeComponent(id: number) {
                 </form>
             </section>
 
+            <!-- Configured Regulatory Bodies List -->
+            <section
+                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+            >
+                <h2
+                    class="text-base font-semibold text-slate-900 dark:text-white"
+                >
+                    Configured Regulatory Bodies
+                </h2>
+                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div
+                        v-for="body in bodies"
+                        :key="body.id"
+                        class="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+                    >
+                        <img
+                            v-if="body.seal_image_path"
+                            :src="body.seal_image_path"
+                            :alt="body.short_name"
+                            class="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                        />
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
+                                    :style="{
+                                        backgroundColor: body.primary_color,
+                                    }"
+                                >
+                                    {{ body.code }}
+                                </span>
+                                <span
+                                    class="text-xs font-medium text-slate-500"
+                                >
+                                    {{ body.programs.length }} programme(s)
+                                </span>
+                            </div>
+                            <p
+                                class="mt-1.5 text-sm font-bold text-slate-900 dark:text-white"
+                            >
+                                {{ body.name }}
+                            </p>
+                            <p
+                                v-if="body.default_exam_title"
+                                class="mt-0.5 text-xs text-slate-500"
+                            >
+                                Default Title: {{ body.default_exam_title }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Tab 2: Programmes & Components -->
+        <div v-else-if="activeTab === 'programs'" class="space-y-6">
             <!-- Create Programme -->
             <section
-                class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
             >
                 <h2
                     class="text-base font-semibold text-slate-900 dark:text-white"
@@ -525,11 +626,283 @@ function removeComponent(id: number) {
                     </div>
                 </form>
             </section>
+
+            <!-- Existing Bodies, Programmes & Components -->
+            <section class="space-y-5">
+                <div
+                    v-for="body in bodies"
+                    :key="body.id"
+                    class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                >
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800"
+                    >
+                        <div class="flex items-center gap-3">
+                            <img
+                                v-if="body.seal_image_path"
+                                :src="body.seal_image_path"
+                                :alt="body.short_name"
+                                class="h-11 w-11 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                            />
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span
+                                        class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
+                                        :style="{
+                                            backgroundColor: body.primary_color,
+                                        }"
+                                    >
+                                        {{ body.code }}
+                                    </span>
+                                    <h3
+                                        class="text-base font-bold text-slate-900 dark:text-white"
+                                    >
+                                        {{ body.name }}
+                                    </h3>
+                                </div>
+                                <p
+                                    v-if="body.default_exam_title"
+                                    class="mt-0.5 text-xs text-slate-500"
+                                >
+                                    Default Title: {{ body.default_exam_title }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="body.programs.length === 0"
+                        class="py-4 text-sm text-slate-500"
+                    >
+                        No programmes configured yet.
+                    </div>
+
+                    <div v-else class="mt-4 space-y-4">
+                        <div
+                            v-for="program in body.programs"
+                            :key="program.id"
+                            class="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+                        >
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-3"
+                            >
+                                <div>
+                                    <p
+                                        class="text-sm font-bold text-slate-900 dark:text-white"
+                                    >
+                                        {{ program.name }} ({{
+                                            program.cadre_code
+                                        }})
+                                    </p>
+                                    <p class="text-xs text-slate-500">
+                                        {{ program.department_name }} • Mode:
+                                        <span class="font-semibold">{{
+                                            program.grading_mode
+                                        }}</span>
+                                        • Pass statuses:
+                                        {{
+                                            program.pass_statuses_json.join(
+                                                ', ',
+                                            )
+                                        }}
+                                    </p>
+                                </div>
+                                <div
+                                    class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
+                                >
+                                    <select
+                                        :value="program.grading_system_id ?? ''"
+                                        class="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:w-auto dark:border-slate-700 dark:bg-slate-900"
+                                        title="CGPA Grading System"
+                                        @change="
+                                            updateProgramGradingSystem(
+                                                program.id,
+                                                $event,
+                                            )
+                                        "
+                                    >
+                                        <option value="">No CGPA Scale</option>
+                                        <option
+                                            v-for="gs in gradingSystems"
+                                            :key="gs.id"
+                                            :value="gs.id"
+                                        >
+                                            CGPA: {{ gs.name }}
+                                        </option>
+                                    </select>
+                                    <button
+                                        type="button"
+                                        class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+                                        @click="openComponentModal(program.id)"
+                                    >
+                                        + Add Component
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div
+                                v-if="
+                                    activeProgramIdForComponent === program.id
+                                "
+                                class="mt-4 rounded-lg border border-emerald-200 bg-white p-4 dark:border-emerald-900 dark:bg-slate-900"
+                            >
+                                <form
+                                    class="grid gap-3 sm:grid-cols-4"
+                                    @submit.prevent="submitComponent"
+                                >
+                                    <input
+                                        v-model="componentForm.code"
+                                        type="text"
+                                        placeholder="Code (e.g. MLT 101)"
+                                        required
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                    />
+                                    <input
+                                        v-model="componentForm.title"
+                                        type="text"
+                                        placeholder="Component Title"
+                                        required
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
+                                    />
+                                    <select
+                                        v-model="componentForm.component_type"
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                    >
+                                        <option
+                                            v-for="t in componentTypes"
+                                            :key="t.value"
+                                            :value="t.value"
+                                        >
+                                            {{ t.label }}
+                                        </option>
+                                    </select>
+                                    <input
+                                        v-model="componentForm.max_score"
+                                        type="number"
+                                        step="0.01"
+                                        placeholder="Max Score"
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                    />
+                                    <input
+                                        v-model="componentForm.pass_mark"
+                                        type="number"
+                                        step="0.01"
+                                        placeholder="Pass Mark"
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                    />
+                                    <input
+                                        v-model="componentForm.weight_pct"
+                                        type="number"
+                                        step="0.01"
+                                        placeholder="Weight %"
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                    />
+                                    <input
+                                        v-model="componentForm.credit_unit"
+                                        type="number"
+                                        placeholder="Credit Unit"
+                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                    />
+                                    <div
+                                        class="flex items-center gap-2 sm:col-span-4"
+                                    >
+                                        <button
+                                            type="submit"
+                                            :disabled="componentForm.processing"
+                                            class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-white"
+                                        >
+                                            Save Component
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                                            @click="
+                                                activeProgramIdForComponent =
+                                                    null
+                                            "
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div class="mt-3 overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead>
+                                        <tr
+                                            class="border-b border-slate-200 text-slate-500 dark:border-slate-800"
+                                        >
+                                            <th class="py-1.5 pr-3">Code</th>
+                                            <th class="py-1.5 pr-3">Title</th>
+                                            <th class="py-1.5 pr-3">Type</th>
+                                            <th class="py-1.5 pr-3">Max</th>
+                                            <th class="py-1.5 pr-3">
+                                                Pass Mark
+                                            </th>
+                                            <th class="py-1.5 pr-3">
+                                                Weight %
+                                            </th>
+                                            <th class="py-1.5 pr-3">Unit</th>
+                                            <th class="py-1.5 text-right">
+                                                Action
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr
+                                            v-for="comp in program.assessment_components"
+                                            :key="comp.id"
+                                            class="border-b border-slate-100 last:border-0 dark:border-slate-800/60"
+                                        >
+                                            <td
+                                                class="py-1.5 pr-3 font-semibold"
+                                            >
+                                                {{ comp.code }}
+                                            </td>
+                                            <td class="py-1.5 pr-3">
+                                                {{ comp.title }}
+                                            </td>
+                                            <td class="py-1.5 pr-3 uppercase">
+                                                {{ comp.component_type }}
+                                            </td>
+                                            <td class="py-1.5 pr-3">
+                                                {{ comp.max_score ?? '—' }}
+                                            </td>
+                                            <td class="py-1.5 pr-3">
+                                                {{ comp.pass_mark ?? '—' }}
+                                            </td>
+                                            <td class="py-1.5 pr-3">
+                                                {{ comp.weight_pct ?? '—' }}
+                                            </td>
+                                            <td class="py-1.5 pr-3">
+                                                {{ comp.credit_unit ?? '—' }}
+                                            </td>
+                                            <td class="py-1.5 text-right">
+                                                <button
+                                                    type="button"
+                                                    class="text-red-600 hover:underline"
+                                                    @click="
+                                                        removeComponent(comp.id)
+                                                    "
+                                                >
+                                                    Delete
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </div>
 
-        <!-- CGPA Grading Systems for School Qualifying Examination -->
+        <!-- Tab 3: CGPA Grading Systems for School Qualifying Examination -->
         <section
-            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            v-else-if="activeTab === 'grading'"
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -794,262 +1167,6 @@ function removeComponent(id: number) {
                         }}
                     </button>
                 </form>
-            </div>
-        </section>
-
-        <!-- Existing Bodies, Programmes & Components -->
-        <section class="space-y-5">
-            <div
-                v-for="body in bodies"
-                :key="body.id"
-                class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-            >
-                <div
-                    class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800"
-                >
-                    <div class="flex items-center gap-3">
-                        <img
-                            v-if="body.seal_image_path"
-                            :src="body.seal_image_path"
-                            :alt="body.short_name"
-                            class="h-11 w-11 rounded-lg border border-slate-200 bg-white object-contain p-1"
-                        />
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <span
-                                    class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
-                                    :style="{
-                                        backgroundColor: body.primary_color,
-                                    }"
-                                >
-                                    {{ body.code }}
-                                </span>
-                                <h3
-                                    class="text-base font-bold text-slate-900 dark:text-white"
-                                >
-                                    {{ body.name }}
-                                </h3>
-                            </div>
-                            <p
-                                v-if="body.default_exam_title"
-                                class="mt-0.5 text-xs text-slate-500"
-                            >
-                                Default Title: {{ body.default_exam_title }}
-                            </p>
-                        </div>
-                    </div>
-                </div>
-
-                <div
-                    v-if="body.programs.length === 0"
-                    class="py-4 text-sm text-slate-500"
-                >
-                    No programmes configured yet.
-                </div>
-
-                <div v-else class="mt-4 space-y-4">
-                    <div
-                        v-for="program in body.programs"
-                        :key="program.id"
-                        class="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40"
-                    >
-                        <div
-                            class="flex flex-wrap items-center justify-between gap-3"
-                        >
-                            <div>
-                                <p
-                                    class="text-sm font-bold text-slate-900 dark:text-white"
-                                >
-                                    {{ program.name }} ({{
-                                        program.cadre_code
-                                    }})
-                                </p>
-                                <p class="text-xs text-slate-500">
-                                    {{ program.department_name }} • Mode:
-                                    <span class="font-semibold">{{
-                                        program.grading_mode
-                                    }}</span>
-                                    • Pass statuses:
-                                    {{ program.pass_statuses_json.join(', ') }}
-                                </p>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <select
-                                    :value="program.grading_system_id ?? ''"
-                                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-                                    title="CGPA Grading System"
-                                    @change="
-                                        updateProgramGradingSystem(
-                                            program.id,
-                                            $event,
-                                        )
-                                    "
-                                >
-                                    <option value="">No CGPA Scale</option>
-                                    <option
-                                        v-for="gs in gradingSystems"
-                                        :key="gs.id"
-                                        :value="gs.id"
-                                    >
-                                        CGPA: {{ gs.name }}
-                                    </option>
-                                </select>
-                                <button
-                                    type="button"
-                                    class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
-                                    @click="openComponentModal(program.id)"
-                                >
-                                    + Add Component
-                                </button>
-                            </div>
-                        </div>
-
-                        <div
-                            v-if="activeProgramIdForComponent === program.id"
-                            class="mt-4 rounded-lg border border-emerald-200 bg-white p-4 dark:border-emerald-900 dark:bg-slate-900"
-                        >
-                            <form
-                                class="grid gap-3 sm:grid-cols-4"
-                                @submit.prevent="submitComponent"
-                            >
-                                <input
-                                    v-model="componentForm.code"
-                                    type="text"
-                                    placeholder="Code (e.g. MLT 101)"
-                                    required
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                />
-                                <input
-                                    v-model="componentForm.title"
-                                    type="text"
-                                    placeholder="Component Title"
-                                    required
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-                                />
-                                <select
-                                    v-model="componentForm.component_type"
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                >
-                                    <option
-                                        v-for="t in componentTypes"
-                                        :key="t.value"
-                                        :value="t.value"
-                                    >
-                                        {{ t.label }}
-                                    </option>
-                                </select>
-                                <input
-                                    v-model="componentForm.max_score"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="Max Score"
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                />
-                                <input
-                                    v-model="componentForm.pass_mark"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="Pass Mark"
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                />
-                                <input
-                                    v-model="componentForm.weight_pct"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="Weight %"
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                />
-                                <input
-                                    v-model="componentForm.credit_unit"
-                                    type="number"
-                                    placeholder="Credit Unit"
-                                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                />
-                                <div
-                                    class="flex items-center gap-2 sm:col-span-4"
-                                >
-                                    <button
-                                        type="submit"
-                                        :disabled="componentForm.processing"
-                                        class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-white"
-                                    >
-                                        Save Component
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                                        @click="
-                                            activeProgramIdForComponent = null
-                                        "
-                                    >
-                                        Cancel
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-
-                        <div class="mt-3 overflow-x-auto">
-                            <table class="w-full text-left text-xs">
-                                <thead>
-                                    <tr
-                                        class="border-b border-slate-200 text-slate-500 dark:border-slate-800"
-                                    >
-                                        <th class="py-1.5 pr-3">Code</th>
-                                        <th class="py-1.5 pr-3">Title</th>
-                                        <th class="py-1.5 pr-3">Type</th>
-                                        <th class="py-1.5 pr-3">Max</th>
-                                        <th class="py-1.5 pr-3">Pass Mark</th>
-                                        <th class="py-1.5 pr-3">Weight %</th>
-                                        <th class="py-1.5 pr-3">Unit</th>
-                                        <th class="py-1.5 text-right">
-                                            Action
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr
-                                        v-for="comp in program.assessment_components"
-                                        :key="comp.id"
-                                        class="border-b border-slate-100 last:border-0 dark:border-slate-800/60"
-                                    >
-                                        <td class="py-1.5 pr-3 font-semibold">
-                                            {{ comp.code }}
-                                        </td>
-                                        <td class="py-1.5 pr-3">
-                                            {{ comp.title }}
-                                        </td>
-                                        <td class="py-1.5 pr-3 uppercase">
-                                            {{ comp.component_type }}
-                                        </td>
-                                        <td class="py-1.5 pr-3">
-                                            {{ comp.max_score ?? '—' }}
-                                        </td>
-                                        <td class="py-1.5 pr-3">
-                                            {{ comp.pass_mark ?? '—' }}
-                                        </td>
-                                        <td class="py-1.5 pr-3">
-                                            {{ comp.weight_pct ?? '—' }}
-                                        </td>
-                                        <td class="py-1.5 pr-3">
-                                            {{ comp.credit_unit ?? '—' }}
-                                        </td>
-                                        <td class="py-1.5 text-right">
-                                            <button
-                                                type="button"
-                                                class="text-red-600 hover:underline"
-                                                @click="
-                                                    removeComponent(comp.id)
-                                                "
-                                            >
-                                                Delete
-                                            </button>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
             </div>
         </section>
     </AdminLayout>

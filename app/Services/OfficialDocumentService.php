@@ -121,7 +121,7 @@ class OfficialDocumentService
     }
 
     /**
-     * Issue or increment a School Qualifying Examination Statement of Result.
+     * Issue or increment a School Qualifying Examinations.
      *
      * @throws AuthorizationException
      */
@@ -376,7 +376,7 @@ class OfficialDocumentService
                 'cadre_code' => $program !== null ? $program->cadre_code : '',
             ],
             'qualifying' => [
-                'exam_title' => 'School Qualifying Examination Statement of Result',
+                'exam_title' => 'School Qualifying Examinations',
                 'graduation_session' => $qualifyingResult->graduation_session,
                 'cgpa' => number_format((float) $qualifyingResult->cgpa, 2),
                 'scale_max' => $gradingSystem !== null ? number_format((float) $gradingSystem->scale_max, 2) : '4.00',

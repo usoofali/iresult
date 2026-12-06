@@ -254,16 +254,16 @@ function submitQualifyingBatch() {
         <Head title="Official Printing" />
 
         <section
-            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <!-- Document Track Switcher -->
             <div
-                class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800"
+                class="mb-5 flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between dark:border-slate-800"
             >
-                <div class="flex flex-wrap gap-2">
+                <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                     <button
                         type="button"
-                        class="rounded-lg px-4 py-2 text-xs font-semibold transition"
+                        class="w-full rounded-lg px-4 py-2 text-center text-xs font-semibold transition sm:w-auto"
                         :class="
                             activeMode === 'professional'
                                 ? 'bg-emerald-800 text-white shadow-xs'
@@ -277,7 +277,7 @@ function submitQualifyingBatch() {
                     </button>
                     <button
                         type="button"
-                        class="rounded-lg px-4 py-2 text-xs font-semibold transition"
+                        class="w-full rounded-lg px-4 py-2 text-center text-xs font-semibold transition sm:w-auto"
                         :class="
                             activeMode === 'qualifying'
                                 ? 'bg-emerald-800 text-white shadow-xs'
@@ -294,7 +294,7 @@ function submitQualifyingBatch() {
                 <Link
                     v-if="activeMode === 'qualifying'"
                     :href="qualifyingResultsIndex.url()"
-                    class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300"
+                    class="w-full rounded-lg border border-emerald-700 px-3 py-1.5 text-center text-xs font-semibold text-emerald-800 hover:bg-emerald-50 sm:w-auto dark:text-emerald-300"
                 >
                     Import / Manage CGPAs
                 </Link>
@@ -302,18 +302,18 @@ function submitQualifyingBatch() {
 
             <template v-if="activeMode === 'professional'">
                 <form
-                    class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"
+                    class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
                     @submit.prevent="applyFilters"
                 >
                     <input
                         v-model="filterState.search"
                         type="text"
                         placeholder="Search Exam No. or Name..."
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     />
                     <select
                         v-model="filterState.regulatory_body_id"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                         @change="onBodyFilterChange"
                     >
                         <option value="">All Bodies</option>
@@ -327,7 +327,7 @@ function submitQualifyingBatch() {
                     </select>
                     <select
                         v-model="filterState.program_id"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                         @change="onProgramFilterChange"
                     >
                         <option value="">All Programmes</option>
@@ -341,7 +341,7 @@ function submitQualifyingBatch() {
                     </select>
                     <select
                         v-model="filterState.exam_diet_id"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     >
                         <option value="">All Exam Diets</option>
                         <option
@@ -362,7 +362,7 @@ function submitQualifyingBatch() {
                     </select>
                     <select
                         v-model="filterState.eligibility"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     >
                         <option value="passed">Eligible Only (Passed)</option>
                         <option value="blocked">
@@ -372,7 +372,7 @@ function submitQualifyingBatch() {
                     </select>
                     <button
                         type="submit"
-                        class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
+                        class="w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
                     >
                         Filter ({{ attempts.total }})
                     </button>
@@ -380,9 +380,11 @@ function submitQualifyingBatch() {
 
                 <!-- Batch Print Bar -->
                 <div
-                    class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950"
+                    class="mt-4 flex flex-col items-stretch justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center dark:border-slate-800 dark:bg-slate-950"
                 >
-                    <div class="flex flex-wrap items-center gap-4 text-xs">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3 text-xs sm:justify-start sm:gap-4"
+                    >
                         <span
                             class="font-semibold text-slate-700 dark:text-slate-300"
                         >
@@ -402,11 +404,11 @@ function submitQualifyingBatch() {
                         </label>
                     </div>
 
-                    <div class="flex flex-wrap gap-2">
+                    <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                         <button
                             type="button"
                             :disabled="selectedAttemptIds.length === 0"
-                            class="rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
+                            class="w-full rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40 sm:w-auto"
                             @click="submitBatch('statement')"
                         >
                             Batch Print Statements
@@ -414,7 +416,7 @@ function submitQualifyingBatch() {
                         <button
                             type="button"
                             :disabled="selectedAttemptIds.length === 0"
-                            class="rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-40"
+                            class="w-full rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-40 sm:w-auto"
                             @click="submitBatch('testimonial')"
                         >
                             Batch Print Testimonials
@@ -593,18 +595,18 @@ function submitQualifyingBatch() {
 
             <template v-else>
                 <form
-                    class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+                    class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
                     @submit.prevent="applyFilters"
                 >
                     <input
                         v-model="filterState.search"
                         type="text"
                         placeholder="Search Matric No. or Name..."
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     />
                     <select
                         v-model="filterState.program_id"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     >
                         <option value="">All Programmes</option>
                         <option
@@ -617,7 +619,7 @@ function submitQualifyingBatch() {
                     </select>
                     <select
                         v-model="filterState.graduation_session"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     >
                         <option value="">All Graduation Sessions</option>
                         <option
@@ -630,7 +632,7 @@ function submitQualifyingBatch() {
                     </select>
                     <select
                         v-model="filterState.eligibility"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     >
                         <option value="passed">Eligible Only (Passed)</option>
                         <option value="blocked">Ineligible (Fail)</option>
@@ -638,7 +640,7 @@ function submitQualifyingBatch() {
                     </select>
                     <button
                         type="submit"
-                        class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
+                        class="w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-700"
                     >
                         Filter ({{ qualifyingResults.total }})
                     </button>
@@ -646,9 +648,11 @@ function submitQualifyingBatch() {
 
                 <!-- Batch Print Bar -->
                 <div
-                    class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950"
+                    class="mt-4 flex flex-col items-stretch justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center dark:border-slate-800 dark:bg-slate-950"
                 >
-                    <div class="flex flex-wrap items-center gap-4 text-xs">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3 text-xs sm:justify-start sm:gap-4"
+                    >
                         <span
                             class="font-semibold text-slate-700 dark:text-slate-300"
                         >
@@ -671,7 +675,7 @@ function submitQualifyingBatch() {
                     <button
                         type="button"
                         :disabled="selectedQualifyingIds.length === 0"
-                        class="rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
+                        class="w-full rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40 sm:w-auto"
                         @click="submitQualifyingBatch"
                     >
                         Batch Print Qualifying Statements

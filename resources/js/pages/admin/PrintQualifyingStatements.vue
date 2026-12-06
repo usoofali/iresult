@@ -66,27 +66,31 @@ function triggerPrint() {
 
 <template>
     <div
-        class="min-h-screen bg-slate-200 py-6 text-slate-900 print:bg-white print:py-0"
+        class="min-h-screen bg-slate-200 px-3 py-4 text-slate-900 sm:px-6 sm:py-6 print:bg-white print:p-0"
     >
         <Head title="Print School Qualifying Statements" />
 
         <div
-            class="mx-auto mb-4 flex max-w-[210mm] items-center justify-between rounded-xl bg-white px-5 py-3 shadow-sm print:hidden"
+            class="mx-auto mb-4 flex w-full max-w-[210mm] flex-col gap-3 rounded-xl bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5 sm:py-3 print:hidden"
         >
             <Link
                 :href="documentsIndex.url({ query: { mode: 'qualifying' } })"
-                class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto"
             >
                 Back to Official Documents
             </Link>
-            <div class="flex items-center gap-3">
-                <span class="text-xs font-medium text-slate-500">
+            <div
+                class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3"
+            >
+                <span
+                    class="text-center text-xs font-medium text-slate-500 sm:text-left"
+                >
                     {{ documents.length }} Qualifying Statement(s) ready (A4
                     Portrait)
                 </span>
                 <button
                     type="button"
-                    class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+                    class="w-full rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 sm:w-auto"
                     @click="triggerPrint"
                 >
                     Print A4 Statements
@@ -94,30 +98,45 @@ function triggerPrint() {
             </div>
         </div>
 
-        <div class="space-y-8 print:space-y-0">
+        <div
+            class="space-y-8 overflow-x-auto pb-4 print:space-y-0 print:overflow-visible print:pb-0"
+        >
             <article
                 v-for="doc in documents"
                 :key="doc.id"
-                class="statement-sheet relative mx-auto box-border flex h-[297mm] w-[210mm] flex-col justify-between bg-[#faf9f5] p-[11mm] shadow-xl print:m-0 print:shadow-none"
+                class="statement-sheet relative mx-auto box-border flex h-[297mm] w-[210mm] shrink-0 flex-col justify-between bg-[#fcfdf9] p-[11mm] shadow-xl print:m-0 print:shadow-none"
             >
-                <!-- Ornate Outer Frame -->
+                <!-- Distinct College Emerald & Antique Gold Ornate Frame -->
                 <div
-                    class="pointer-events-none absolute inset-[5mm] border-[6px] border-[#64748b]/40"
+                    class="pointer-events-none absolute inset-[5mm] border-[6px] border-[#064e3b]/85"
                     style="
                         background-image: repeating-linear-gradient(
-                            45deg,
-                            rgba(127, 29, 29, 0.06) 0px,
-                            rgba(127, 29, 29, 0.06) 4px,
-                            rgba(30, 58, 138, 0.06) 4px,
-                            rgba(30, 58, 138, 0.06) 8px
+                            135deg,
+                            rgba(6, 78, 59, 0.05) 0px,
+                            rgba(6, 78, 59, 0.05) 5px,
+                            rgba(180, 83, 9, 0.05) 5px,
+                            rgba(180, 83, 9, 0.05) 10px
                         );
                     "
                 />
                 <div
-                    class="pointer-events-none absolute inset-[9mm] border-2 border-[#7f1d1d]"
+                    class="pointer-events-none absolute inset-[8.5mm] border-2 border-[#b45309]"
                 />
                 <div
-                    class="pointer-events-none absolute inset-[10.5mm] border border-[#334155]"
+                    class="pointer-events-none absolute inset-[10.5mm] border border-[#065f46]"
+                />
+                <!-- Decorative Corner Accents -->
+                <div
+                    class="pointer-events-none absolute top-[10.5mm] left-[10.5mm] h-7 w-7 border-t-4 border-l-4 border-[#064e3b]"
+                />
+                <div
+                    class="pointer-events-none absolute top-[10.5mm] right-[10.5mm] h-7 w-7 border-t-4 border-r-4 border-[#064e3b]"
+                />
+                <div
+                    class="pointer-events-none absolute bottom-[10.5mm] left-[10.5mm] h-7 w-7 border-b-4 border-l-4 border-[#064e3b]"
+                />
+                <div
+                    class="pointer-events-none absolute right-[10.5mm] bottom-[10.5mm] h-7 w-7 border-r-4 border-b-4 border-[#064e3b]"
                 />
 
                 <!-- Circular Institution Watermark -->
@@ -125,7 +144,7 @@ function triggerPrint() {
                     :src="instFor(doc).logo_path"
                     alt=""
                     aria-hidden="true"
-                    class="pointer-events-none absolute top-1/2 left-1/2 h-[105mm] w-[105mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.09]"
+                    class="pointer-events-none absolute top-1/2 left-1/2 h-[105mm] w-[105mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.08]"
                 />
 
                 <!-- Content Layer -->
@@ -148,14 +167,16 @@ function triggerPrint() {
                         </div>
 
                         <!-- Institution Header -->
-                        <div class="mt-2 text-center">
+                        <div
+                            class="mt-2 border-b border-[#b45309]/40 pb-2 text-center"
+                        >
                             <h1
-                                class="font-display text-[21px] leading-tight font-extrabold tracking-wide text-[#1e3a5f] uppercase"
+                                class="font-display text-[21px] leading-tight font-extrabold tracking-wide text-[#064e3b] uppercase"
                             >
                                 {{ instFor(doc).institution_name }}
                             </h1>
                             <p
-                                class="mt-1 text-[11px] font-semibold tracking-wide text-[#7f1d1d]"
+                                class="mt-1 text-[11px] font-semibold tracking-wide text-[#92400e]"
                             >
                                 ADDRESS: {{ instFor(doc).address }}
                             </p>
@@ -163,16 +184,21 @@ function triggerPrint() {
 
                         <!-- Title & Passport Row -->
                         <div
-                            class="mt-6 flex items-start justify-between gap-5"
+                            class="mt-5 flex items-start justify-between gap-5"
                         >
-                            <div class="flex-1 pt-2 text-center">
+                            <div class="flex-1 pt-1 text-center">
+                                <span
+                                    class="inline-block rounded-full border border-[#b45309]/60 bg-[#fef3c7]/70 px-3.5 py-0.5 text-[10px] font-bold tracking-[0.18em] text-[#92400e] uppercase"
+                                >
+                                    Internal College Academic Record
+                                </span>
                                 <p
-                                    class="inline-block border-b border-[#991b1b]/60 px-6 pb-0.5 font-script text-[42px] leading-none text-[#991b1b]"
+                                    class="mt-2 inline-block border-b-2 border-[#b45309]/70 px-6 pb-0.5 font-script text-[40px] leading-none text-[#064e3b]"
                                 >
                                     Statement of Result
                                 </p>
                                 <p
-                                    class="mt-2.5 text-[13px] font-extrabold tracking-wide text-[#1e293b] uppercase"
+                                    class="mt-2 font-display text-[13px] font-extrabold tracking-wide text-[#064e3b] uppercase"
                                 >
                                     {{ doc.snapshot.qualifying.exam_title }}
                                 </p>
@@ -180,7 +206,7 @@ function triggerPrint() {
 
                             <!-- Passport Box -->
                             <div
-                                class="flex h-[34mm] w-[30mm] shrink-0 items-center justify-center overflow-hidden border border-slate-700 bg-white/90"
+                                class="flex h-[34mm] w-[30mm] shrink-0 items-center justify-center overflow-hidden border-2 border-[#064e3b] bg-white p-0.5 shadow-xs"
                             >
                                 <img
                                     v-if="doc.snapshot.student.passport_url"
@@ -201,12 +227,12 @@ function triggerPrint() {
                         <div class="mt-3 space-y-2 text-[13px]">
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-[#064e3b] uppercase"
                                 >
                                     Name of Candidate:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[24px] leading-tight font-bold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-[#064e3b]/50 px-3 text-center font-certificate text-[25px] leading-tight font-bold text-[#064e3b] italic"
                                 >
                                     {{ doc.snapshot.student.full_name }}
                                 </span>
@@ -214,12 +240,12 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-[#064e3b] uppercase"
                                 >
                                     Matriculation Number:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-bold tracking-wider text-[#991b1b] italic"
+                                    class="flex-1 border-b border-[#064e3b]/50 px-3 text-center font-certificate text-[18px] font-bold tracking-wider text-[#92400e] italic"
                                 >
                                     {{ doc.snapshot.student.matric_number }}
                                 </span>
@@ -227,12 +253,12 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-[#064e3b] uppercase"
                                 >
                                     Programme of Study:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-bold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-[#064e3b]/50 px-3 text-center font-certificate text-[18px] font-bold text-slate-900 italic"
                                 >
                                     {{ doc.snapshot.program.name }}
                                 </span>
@@ -240,12 +266,12 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-[#064e3b] uppercase"
                                 >
                                     Department:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-bold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-[#064e3b]/50 px-3 text-center font-certificate text-[18px] font-bold text-slate-900 italic"
                                 >
                                     {{
                                         doc.snapshot.program.department_name.replace(
@@ -258,12 +284,12 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-[#064e3b] uppercase"
                                 >
                                     Graduation Session:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-semibold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-[#064e3b]/50 px-3 text-center font-certificate text-[18px] font-semibold text-slate-900 italic"
                                 >
                                     {{
                                         doc.snapshot.qualifying
@@ -274,12 +300,12 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-[#064e3b] uppercase"
                                 >
                                     Date of Issue:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-semibold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-[#064e3b]/50 px-3 text-center font-certificate text-[18px] font-semibold text-slate-900 italic"
                                 >
                                     {{ doc.snapshot.issued_date_display }}
                                 </span>
@@ -298,31 +324,31 @@ function triggerPrint() {
                         <!-- Official CGPA & Classification Table -->
                         <div class="mt-3">
                             <table
-                                class="w-full border-collapse border-[1.5px] border-slate-800 text-[13px]"
+                                class="w-full border-collapse border-[1.5px] border-[#064e3b] text-[13px]"
                             >
                                 <thead>
-                                    <tr class="bg-slate-200/70">
+                                    <tr class="bg-[#064e3b] text-white">
                                         <th
-                                            class="border border-slate-800 px-3 py-2 text-center font-bold uppercase"
+                                            class="border border-[#064e3b] px-3 py-2 text-center font-bold uppercase"
                                         >
                                             Cumulative GPA (CGPA)
                                         </th>
                                         <th
-                                            class="border border-slate-800 px-3 py-2 text-center font-bold uppercase"
+                                            class="border border-[#064e3b] px-3 py-2 text-center font-bold uppercase"
                                         >
                                             Grade / Classification
                                         </th>
                                         <th
-                                            class="border border-slate-800 px-3 py-2 text-center font-bold uppercase"
+                                            class="border border-[#064e3b] px-3 py-2 text-center font-bold uppercase"
                                         >
                                             Overall Standing
                                         </th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr class="bg-white/60">
+                                    <tr class="bg-emerald-50/40">
                                         <td
-                                            class="border border-slate-800 px-3 py-3 text-center text-[17px] font-extrabold text-[#1e3a5f]"
+                                            class="border border-[#064e3b] px-3 py-3 text-center text-[18px] font-extrabold text-[#064e3b]"
                                         >
                                             {{ doc.snapshot.qualifying.cgpa }}
                                             /
@@ -332,7 +358,7 @@ function triggerPrint() {
                                             }}
                                         </td>
                                         <td
-                                            class="border border-slate-800 px-3 py-3 text-center text-[16px] font-extrabold tracking-wide text-[#991b1b] uppercase"
+                                            class="border border-[#064e3b] px-3 py-3 text-center text-[16px] font-extrabold tracking-wide text-[#92400e] uppercase"
                                         >
                                             {{
                                                 doc.snapshot.qualifying
@@ -340,7 +366,7 @@ function triggerPrint() {
                                             }}
                                         </td>
                                         <td
-                                            class="border border-slate-800 px-3 py-3 text-center text-[15px] font-bold text-slate-900 uppercase"
+                                            class="border border-[#064e3b] px-3 py-3 text-center text-[15px] font-bold text-[#064e3b] uppercase"
                                         >
                                             {{
                                                 doc.snapshot.qualifying
@@ -354,10 +380,10 @@ function triggerPrint() {
                             <!-- Institutional Grading Scale Key -->
                             <div
                                 v-if="doc.snapshot.qualifying.bands.length > 0"
-                                class="mt-4 rounded border border-slate-400/70 bg-white/50 px-3 py-2"
+                                class="mt-4 rounded border border-[#b45309]/50 bg-[#fefce8]/70 px-3 py-2"
                             >
                                 <p
-                                    class="text-center text-[10px] font-bold tracking-wider text-slate-700 uppercase"
+                                    class="text-center text-[10px] font-bold tracking-wider text-[#92400e] uppercase"
                                 >
                                     Grading System Key ({{
                                         doc.snapshot.qualifying
@@ -372,7 +398,7 @@ function triggerPrint() {
                                             .qualifying.bands"
                                         :key="idx"
                                     >
-                                        <strong>{{
+                                        <strong class="text-[#064e3b]">{{
                                             band.classification
                                         }}</strong
                                         >: {{ band.min_cgpa }} –
@@ -431,6 +457,8 @@ function triggerPrint() {
     .statement-sheet {
         page-break-after: always;
         break-after: page;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
     }
 
     .statement-sheet:last-child {

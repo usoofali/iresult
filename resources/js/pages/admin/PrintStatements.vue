@@ -109,26 +109,30 @@ function triggerPrint() {
 
 <template>
     <div
-        class="min-h-screen bg-slate-200 py-6 text-slate-900 print:bg-white print:py-0"
+        class="min-h-screen bg-slate-200 px-3 py-4 text-slate-900 sm:px-6 sm:py-6 print:bg-white print:p-0"
     >
         <Head title="Print Statements of Result" />
 
         <div
-            class="mx-auto mb-4 flex max-w-[210mm] items-center justify-between rounded-xl bg-white px-5 py-3 shadow-sm print:hidden"
+            class="mx-auto mb-4 flex w-full max-w-[210mm] flex-col gap-3 rounded-xl bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5 sm:py-3 print:hidden"
         >
             <Link
                 :href="documentsIndex.url()"
-                class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto"
             >
                 Back to Official Documents
             </Link>
-            <div class="flex items-center gap-3">
-                <span class="text-xs font-medium text-slate-500">
+            <div
+                class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3"
+            >
+                <span
+                    class="text-center text-xs font-medium text-slate-500 sm:text-left"
+                >
                     {{ documents.length }} Statement(s) ready (A4 Portrait)
                 </span>
                 <button
                     type="button"
-                    class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+                    class="w-full rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 sm:w-auto"
                     @click="triggerPrint"
                 >
                     Print A4 Statements
@@ -136,11 +140,13 @@ function triggerPrint() {
             </div>
         </div>
 
-        <div class="space-y-8 print:space-y-0">
+        <div
+            class="space-y-8 overflow-x-auto pb-4 print:space-y-0 print:overflow-visible print:pb-0"
+        >
             <article
                 v-for="doc in documents"
                 :key="doc.id"
-                class="statement-sheet relative mx-auto box-border flex h-[297mm] w-[210mm] flex-col justify-between bg-[#faf9f5] p-[11mm] shadow-xl print:m-0 print:shadow-none"
+                class="statement-sheet relative mx-auto box-border flex h-[297mm] w-[210mm] shrink-0 flex-col justify-between bg-[#faf9f5] p-[11mm] shadow-xl print:m-0 print:shadow-none"
             >
                 <!-- Ornate Outer Frame -->
                 <div
