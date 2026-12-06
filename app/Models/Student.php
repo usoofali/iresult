@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
  * @property int $program_id
  * @property string $exam_number
  * @property string $normalized_exam_number
+ * @property string|null $matric_number
+ * @property string|null $normalized_matric_number
  * @property string $full_name
  * @property string|null $gender
  * @property int|null $entry_year
@@ -30,6 +32,8 @@ use Illuminate\Support\Carbon;
     'program_id',
     'exam_number',
     'normalized_exam_number',
+    'matric_number',
+    'normalized_matric_number',
     'full_name',
     'gender',
     'entry_year',
@@ -58,6 +62,14 @@ class Student extends Model
         static::saving(function (self $student): void {
             $student->exam_number = self::normalizeExamNumber($student->exam_number);
             $student->normalized_exam_number = self::normalizeForMatching($student->exam_number);
+
+            if ($student->matric_number !== null && trim($student->matric_number) !== '') {
+                $student->matric_number = self::normalizeExamNumber($student->matric_number);
+                $student->normalized_matric_number = self::normalizeForMatching($student->matric_number);
+            } else {
+                $student->matric_number = null;
+                $student->normalized_matric_number = null;
+            }
         });
     }
 
@@ -99,6 +111,14 @@ class Student extends Model
     public function examAttempts(): HasMany
     {
         return $this->hasMany(StudentExamAttempt::class);
+    }
+
+    /**
+     * @return HasMany<QualifyingResult, $this>
+     */
+    public function qualifyingResults(): HasMany
+    {
+        return $this->hasMany(QualifyingResult::class);
     }
 
     /**

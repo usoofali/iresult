@@ -5,9 +5,11 @@ use App\Http\Controllers\Admin\AssessmentComponentController;
 use App\Http\Controllers\Admin\AuthenticatedSessionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ExamDietController;
+use App\Http\Controllers\Admin\GradingSystemController;
 use App\Http\Controllers\Admin\OfficialDocumentController;
 use App\Http\Controllers\Admin\PassportImportController;
 use App\Http\Controllers\Admin\ProgramController;
+use App\Http\Controllers\Admin\QualifyingResultController;
 use App\Http\Controllers\Admin\RegulatoryBodyController;
 use App\Http\Controllers\Admin\ResultImportController;
 use App\Http\Controllers\Admin\ResultPinController;
@@ -48,7 +50,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         Route::post('/programs', [ProgramController::class, 'store'])->name('programs.store');
         Route::put('/programs/{program}', [ProgramController::class, 'update'])->name('programs.update');
+        Route::patch('/programs/{program}/grading-system', [ProgramController::class, 'assignGradingSystem'])->name('programs.grading-system');
         Route::delete('/programs/{program}', [ProgramController::class, 'destroy'])->name('programs.destroy');
+
+        Route::post('/grading-systems', [GradingSystemController::class, 'store'])->name('grading-systems.store');
+        Route::put('/grading-systems/{gradingSystem}', [GradingSystemController::class, 'update'])->name('grading-systems.update');
+        Route::delete('/grading-systems/{gradingSystem}', [GradingSystemController::class, 'destroy'])->name('grading-systems.destroy');
 
         Route::post('/assessment-components', [AssessmentComponentController::class, 'store'])->name('assessment-components.store');
         Route::put('/assessment-components/{assessmentComponent}', [AssessmentComponentController::class, 'update'])->name('assessment-components.update');
@@ -66,6 +73,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/result-imports/template/{program}', [ResultImportController::class, 'template'])->name('result-imports.template');
         Route::post('/result-imports/preview', [ResultImportController::class, 'preview'])->name('result-imports.preview');
         Route::post('/result-imports/commit', [ResultImportController::class, 'commit'])->name('result-imports.commit');
+
+        // School Qualifying Examination Results (CGPA-based)
+        Route::get('/qualifying-results', [QualifyingResultController::class, 'index'])->name('qualifying-results.index');
+        Route::get('/qualifying-results/template/{program}', [QualifyingResultController::class, 'template'])->name('qualifying-results.template');
+        Route::post('/qualifying-results', [QualifyingResultController::class, 'storeSingle'])->name('qualifying-results.store');
+        Route::post('/qualifying-results/preview', [QualifyingResultController::class, 'preview'])->name('qualifying-results.preview');
+        Route::post('/qualifying-results/commit', [QualifyingResultController::class, 'commit'])->name('qualifying-results.commit');
+        Route::delete('/qualifying-results/{qualifyingResult}', [QualifyingResultController::class, 'destroy'])->name('qualifying-results.destroy');
 
         // Bulk Passport ZIP Upload
         Route::get('/passport-imports', [PassportImportController::class, 'index'])->name('passport-imports.index');
@@ -87,6 +102,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         // Official Statements of Result & Testimonials (Eligibility-gated)
         Route::get('/documents', [OfficialDocumentController::class, 'index'])->name('documents.index');
         Route::get('/documents/preview/{attempt}/{type}', [OfficialDocumentController::class, 'printSingle'])->name('documents.preview');
+        Route::get('/documents/qualifying/preview/{qualifyingResult}', [OfficialDocumentController::class, 'printQualifyingSingle'])->name('documents.qualifying.preview');
+        Route::post('/documents/qualifying/print', [OfficialDocumentController::class, 'printQualifyingBatch'])->name('documents.qualifying.print');
         Route::get('/documents/print', [OfficialDocumentController::class, 'showBatch'])->name('documents.print.show');
         Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');
 

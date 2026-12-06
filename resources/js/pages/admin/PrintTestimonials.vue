@@ -318,7 +318,7 @@ function triggerPrint() {
 <style scoped>
 @media print {
     @page {
-        size: A4 landscape;
+        size: auto;
         margin: 0;
     }
 

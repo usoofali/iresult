@@ -13,7 +13,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $student_id
- * @property int $attempt_id
+ * @property int|null $attempt_id
+ * @property int|null $qualifying_result_id
  * @property DocumentType $document_type
  * @property string $verification_token
  * @property Carbon $issued_date
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'student_id',
     'attempt_id',
+    'qualifying_result_id',
     'document_type',
     'verification_token',
     'issued_date',
@@ -65,6 +67,14 @@ class IssuedDocument extends Model
     public function attempt(): BelongsTo
     {
         return $this->belongsTo(StudentExamAttempt::class, 'attempt_id');
+    }
+
+    /**
+     * @return BelongsTo<QualifyingResult, $this>
+     */
+    public function qualifyingResult(): BelongsTo
+    {
+        return $this->belongsTo(QualifyingResult::class, 'qualifying_result_id');
     }
 
     /**

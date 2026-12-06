@@ -7,6 +7,7 @@ import { index as documentsIndex } from '@/routes/admin/documents';
 import { index as examDietsIndex } from '@/routes/admin/exam-diets';
 import { index as passportImportsIndex } from '@/routes/admin/passport-imports';
 import { index as pinsIndex } from '@/routes/admin/pins';
+import { index as qualifyingResultsIndex } from '@/routes/admin/qualifying-results';
 import { index as resultImportsIndex } from '@/routes/admin/result-imports';
 import { edit as settingsEdit } from '@/routes/admin/settings';
 import { index as studentsIndex } from '@/routes/admin/students';
@@ -49,6 +50,11 @@ const navItems = computed(() => {
             label: 'Result Imports',
             href: resultImportsIndex.url(),
             active: page.url.startsWith('/admin/result-imports'),
+        },
+        {
+            label: 'Qualifying Exam',
+            href: qualifyingResultsIndex.url(),
+            active: page.url.startsWith('/admin/qualifying-results'),
         },
         {
             label: 'Passport ZIP',
@@ -145,7 +151,7 @@ const navItems = computed(() => {
                 :class="mobileNavOpen ? 'block' : 'hidden lg:block'"
             >
                 <div
-                    class="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-2 sm:px-6 lg:flex-row lg:items-center lg:gap-2 lg:px-8"
+                    class="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-2 sm:px-6 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2 lg:px-8"
                 >
                     <Link
                         v-for="item in navItems"

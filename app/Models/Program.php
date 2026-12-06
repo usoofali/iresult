@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $department_name
  * @property string $cadre_code
  * @property GradingMode $grading_mode
+ * @property int|null $grading_system_id
  * @property array<int, string> $pass_statuses_json
  * @property array<string, mixed>|null $statement_columns_config_json
  * @property bool $is_active
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
     'department_name',
     'cadre_code',
     'grading_mode',
+    'grading_system_id',
     'pass_statuses_json',
     'statement_columns_config_json',
     'is_active',
@@ -59,6 +61,14 @@ class Program extends Model
     public function regulatoryBody(): BelongsTo
     {
         return $this->belongsTo(RegulatoryBody::class);
+    }
+
+    /**
+     * @return BelongsTo<GradingSystem, $this>
+     */
+    public function gradingSystem(): BelongsTo
+    {
+        return $this->belongsTo(GradingSystem::class);
     }
 
     /**

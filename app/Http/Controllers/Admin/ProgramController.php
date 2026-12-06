@@ -26,6 +26,7 @@ class ProgramController extends Controller
                 ),
             ],
             'grading_mode' => ['required', Rule::enum(GradingMode::class)],
+            'grading_system_id' => ['nullable', 'integer', 'exists:grading_systems,id'],
             'pass_statuses' => ['required', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
@@ -36,6 +37,7 @@ class ProgramController extends Controller
             'department_name' => trim((string) $validated['department_name']),
             'cadre_code' => strtoupper(trim((string) $validated['cadre_code'])),
             'grading_mode' => $validated['grading_mode'],
+            'grading_system_id' => $validated['grading_system_id'] ?? null,
             'pass_statuses_json' => $this->parsePassStatuses((string) $validated['pass_statuses']),
             'is_active' => (bool) ($validated['is_active'] ?? true),
         ]);
@@ -57,6 +59,7 @@ class ProgramController extends Controller
                     ->ignore($program->id),
             ],
             'grading_mode' => ['required', Rule::enum(GradingMode::class)],
+            'grading_system_id' => ['nullable', 'integer', 'exists:grading_systems,id'],
             'pass_statuses' => ['required', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
@@ -66,11 +69,27 @@ class ProgramController extends Controller
             'department_name' => trim((string) $validated['department_name']),
             'cadre_code' => strtoupper(trim((string) $validated['cadre_code'])),
             'grading_mode' => $validated['grading_mode'],
+            'grading_system_id' => array_key_exists('grading_system_id', $validated)
+                ? $validated['grading_system_id']
+                : $program->grading_system_id,
             'pass_statuses_json' => $this->parsePassStatuses((string) $validated['pass_statuses']),
             'is_active' => (bool) ($validated['is_active'] ?? $program->is_active),
         ]);
 
         return back()->with('success', 'Programme updated successfully.');
+    }
+
+    public function assignGradingSystem(Request $request, Program $program): RedirectResponse
+    {
+        $validated = $request->validate([
+            'grading_system_id' => ['nullable', 'integer', 'exists:grading_systems,id'],
+        ]);
+
+        $program->update([
+            'grading_system_id' => $validated['grading_system_id'] ?? null,
+        ]);
+
+        return back()->with('success', "Updated grading system for {$program->cadre_code}.");
     }
 
     public function destroy(Program $program): RedirectResponse

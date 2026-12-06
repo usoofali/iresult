@@ -11,16 +11,17 @@ type DocumentSnapshot = {
     issued_date_display: string;
     institution?: InstitutionSettings;
     student: {
+        matric_number?: string;
         exam_number: string;
         full_name: string;
         passport_url: string | null;
-        entry_year: number | null;
-        graduation_year: number | null;
-        academic_record: string;
-        conduct: string;
-        testimonial_comment: string;
+        entry_year?: number | null;
+        graduation_year?: number | null;
+        academic_record?: string;
+        conduct?: string;
+        testimonial_comment?: string;
     };
-    regulatory_body: {
+    regulatory_body?: {
         code: string;
         name: string;
         short_name: string;
@@ -30,18 +31,18 @@ type DocumentSnapshot = {
         name: string;
         department_name: string;
         cadre_code: string;
-        grading_mode: string;
+        grading_mode?: string;
     };
-    exam_diet: {
+    exam_diet?: {
         title: string;
         exam_year: number;
     };
-    attempt: {
+    attempt?: {
         attempt_ordinal: string;
         total_pct: number | null;
         overall_status: string;
     };
-    components: {
+    components?: {
         code: string;
         title: string;
         raw_score: number | null;
@@ -49,13 +50,22 @@ type DocumentSnapshot = {
         status: string;
         custom_remark: string;
     }[];
+    qualifying?: {
+        exam_title: string;
+        graduation_session: string;
+        cgpa: string;
+        scale_max: string;
+        classification: string;
+        overall_status: string;
+        grading_system_name: string;
+    };
 };
 
 const props = defineProps<{
     verified: boolean;
     searched?: boolean;
     document: {
-        document_type: 'statement' | 'testimonial';
+        document_type: 'statement' | 'testimonial' | 'school_qualifying';
         verification_token: string;
         issued_date: string;
         printed_count: number;
@@ -180,7 +190,10 @@ function submitLookup() {
                             {{
                                 document.document_type === 'statement'
                                     ? 'Official Statement of Result'
-                                    : 'Official School Testimonial'
+                                    : document.document_type ===
+                                        'school_qualifying'
+                                      ? 'School Qualifying Examination Statement of Result'
+                                      : 'Official School Testimonial'
                             }}
                             • Token:
                             <code>{{ document.verification_token }}</code>
@@ -211,13 +224,39 @@ function submitLookup() {
                                 {{ document.snapshot.student.full_name }}
                             </dd>
                         </div>
-                        <div>
+                        <div
+                            v-if="
+                                document.document_type === 'school_qualifying'
+                            "
+                        >
+                            <dt class="text-slate-500">Matriculation Number</dt>
+                            <dd class="font-bold">
+                                {{
+                                    document.snapshot.student.matric_number ||
+                                    document.snapshot.student.exam_number
+                                }}
+                            </dd>
+                        </div>
+                        <div v-else>
                             <dt class="text-slate-500">Exam Number</dt>
                             <dd class="font-bold">
                                 {{ document.snapshot.student.exam_number }}
                             </dd>
                         </div>
-                        <div>
+                        <div
+                            v-if="
+                                document.document_type === 'school_qualifying'
+                            "
+                        >
+                            <dt class="text-slate-500">Graduation Session</dt>
+                            <dd class="font-semibold">
+                                {{
+                                    document.snapshot.qualifying
+                                        ?.graduation_session
+                                }}
+                            </dd>
+                        </div>
+                        <div v-else-if="document.snapshot.regulatory_body">
                             <dt class="text-slate-500">Regulatory Body</dt>
                             <dd class="font-semibold">
                                 {{ document.snapshot.regulatory_body.name }} ({{
@@ -241,14 +280,52 @@ function submitLookup() {
                         <div>
                             <dt class="text-slate-500">Overall Result</dt>
                             <dd class="font-bold text-emerald-700">
-                                {{ document.snapshot.attempt.overall_status }}
+                                {{
+                                    document.document_type ===
+                                    'school_qualifying'
+                                        ? `${document.snapshot.qualifying?.classification} (CGPA ${document.snapshot.qualifying?.cgpa} / ${document.snapshot.qualifying?.scale_max})`
+                                        : document.snapshot.attempt
+                                              ?.overall_status
+                                }}
                             </dd>
                         </div>
                     </dl>
                 </div>
 
                 <div
-                    v-if="document.document_type === 'statement'"
+                    v-if="
+                        document.document_type === 'school_qualifying' &&
+                        document.snapshot.qualifying
+                    "
+                    class="mt-6 grid gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-3 dark:bg-slate-800/60"
+                >
+                    <div>
+                        <p class="text-slate-500">Cumulative GPA (CGPA)</p>
+                        <p
+                            class="text-base font-bold text-emerald-800 dark:text-emerald-300"
+                        >
+                            {{ document.snapshot.qualifying.cgpa }} /
+                            {{ document.snapshot.qualifying.scale_max }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">Grade Classification</p>
+                        <p class="text-base font-bold uppercase">
+                            {{ document.snapshot.qualifying.classification }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">Grading System</p>
+                        <p class="font-semibold">
+                            {{
+                                document.snapshot.qualifying.grading_system_name
+                            }}
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    v-else-if="document.document_type === 'statement'"
                     class="mt-6 overflow-x-auto"
                 >
                     <table

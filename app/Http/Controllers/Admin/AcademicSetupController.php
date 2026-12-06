@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ComponentType;
 use App\Enums\GradingMode;
 use App\Http\Controllers\Controller;
+use App\Models\GradingSystem;
 use App\Models\RegulatoryBody;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,15 +16,25 @@ class AcademicSetupController extends Controller
     {
         $bodies = RegulatoryBody::query()
             ->with(['programs' => function ($query): void {
-                $query->with(['assessmentComponents' => function ($componentQuery): void {
-                    $componentQuery->orderBy('sort_order')->orderBy('id');
-                }])->orderBy('name');
+                $query->with([
+                    'gradingSystem:id,name,scale_max',
+                    'assessmentComponents' => function ($componentQuery): void {
+                        $componentQuery->orderBy('sort_order')->orderBy('id');
+                    },
+                ])->orderBy('name');
             }])
             ->orderBy('code')
             ->get();
 
+        $gradingSystems = GradingSystem::query()
+            ->with('bands')
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
         return Inertia::render('admin/AcademicSetup', [
             'bodies' => $bodies,
+            'gradingSystems' => $gradingSystems,
             'gradingModes' => array_map(
                 static fn (GradingMode $mode): array => [
                     'value' => $mode->value,

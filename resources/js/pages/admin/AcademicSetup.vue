@@ -1,11 +1,38 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
-import { store as storeComponent } from '@/actions/App/Http/Controllers/Admin/AssessmentComponentController';
-import { destroy as destroyComponent } from '@/actions/App/Http/Controllers/Admin/AssessmentComponentController';
-import { store as storeProgram } from '@/actions/App/Http/Controllers/Admin/ProgramController';
+import {
+    destroy as destroyComponent,
+    store as storeComponent,
+} from '@/actions/App/Http/Controllers/Admin/AssessmentComponentController';
+import {
+    destroy as destroyGradingSystem,
+    store as storeGradingSystem,
+    update as updateGradingSystem,
+} from '@/actions/App/Http/Controllers/Admin/GradingSystemController';
+import {
+    assignGradingSystem,
+    store as storeProgram,
+} from '@/actions/App/Http/Controllers/Admin/ProgramController';
 import { store as storeBody } from '@/actions/App/Http/Controllers/Admin/RegulatoryBodyController';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+
+type GradingBandItem = {
+    id?: number;
+    min_cgpa: string | number;
+    max_cgpa: string | number;
+    classification: string;
+    is_passing: boolean;
+};
+
+type GradingSystemItem = {
+    id: number;
+    name: string;
+    scale_max: string;
+    description: string | null;
+    is_default: boolean;
+    bands: GradingBandItem[];
+};
 
 type ComponentItem = {
     id: number;
@@ -27,8 +54,10 @@ type ProgramItem = {
     department_name: string;
     cadre_code: string;
     grading_mode: string;
+    grading_system_id: number | null;
     pass_statuses_json: string[];
     is_active: boolean;
+    grading_system?: { id: number; name: string; scale_max: string } | null;
     assessment_components: ComponentItem[];
 };
 
@@ -46,6 +75,7 @@ type BodyItem = {
 
 const props = defineProps<{
     bodies: BodyItem[];
+    gradingSystems: GradingSystemItem[];
     gradingModes: { value: string; label: string }[];
     componentTypes: { value: string; label: string }[];
 }>();
@@ -64,8 +94,129 @@ const programForm = useForm({
     department_name: '',
     cadre_code: '',
     grading_mode: props.gradingModes[0]?.value ?? 'weighted_components',
+    grading_system_id:
+        props.gradingSystems.find((g) => g.is_default)?.id ??
+        props.gradingSystems[0]?.id ??
+        '',
     pass_statuses: 'PASS, CREDIT, DISTINCTION',
 });
+
+function defaultBands(): GradingBandItem[] {
+    return [
+        {
+            min_cgpa: '3.50',
+            max_cgpa: '4.00',
+            classification: 'Distinction',
+            is_passing: true,
+        },
+        {
+            min_cgpa: '3.00',
+            max_cgpa: '3.49',
+            classification: 'Upper Credit',
+            is_passing: true,
+        },
+        {
+            min_cgpa: '2.50',
+            max_cgpa: '2.99',
+            classification: 'Lower Credit',
+            is_passing: true,
+        },
+        {
+            min_cgpa: '2.00',
+            max_cgpa: '2.49',
+            classification: 'Pass',
+            is_passing: true,
+        },
+        {
+            min_cgpa: '0.00',
+            max_cgpa: '1.99',
+            classification: 'Fail',
+            is_passing: false,
+        },
+    ];
+}
+
+const editingGradingSystemId = ref<number | null>(null);
+const gradingSystemForm = useForm({
+    name: '',
+    scale_max: '4.00',
+    description: '',
+    is_default: false,
+    bands: defaultBands(),
+});
+
+function addBandRow() {
+    gradingSystemForm.bands.push({
+        min_cgpa: '0.00',
+        max_cgpa: gradingSystemForm.scale_max || '4.00',
+        classification: '',
+        is_passing: true,
+    });
+}
+
+function removeBandRow(index: number) {
+    if (gradingSystemForm.bands.length <= 1) {
+        return;
+    }
+
+    gradingSystemForm.bands.splice(index, 1);
+}
+
+function startEditGradingSystem(system: GradingSystemItem) {
+    editingGradingSystemId.value = system.id;
+    gradingSystemForm.clearErrors();
+    gradingSystemForm.name = system.name;
+    gradingSystemForm.scale_max = String(system.scale_max);
+    gradingSystemForm.description = system.description ?? '';
+    gradingSystemForm.is_default = system.is_default;
+    gradingSystemForm.bands = system.bands.map((b) => ({
+        min_cgpa: String(b.min_cgpa),
+        max_cgpa: String(b.max_cgpa),
+        classification: b.classification,
+        is_passing: b.is_passing,
+    }));
+}
+
+function resetGradingSystemForm() {
+    editingGradingSystemId.value = null;
+    gradingSystemForm.reset();
+    gradingSystemForm.scale_max = '4.00';
+    gradingSystemForm.bands = defaultBands();
+}
+
+function submitGradingSystem() {
+    if (editingGradingSystemId.value !== null) {
+        gradingSystemForm.put(
+            updateGradingSystem.url(editingGradingSystemId.value),
+            {
+                preserveScroll: true,
+                onSuccess: () => resetGradingSystemForm(),
+            },
+        );
+
+        return;
+    }
+
+    gradingSystemForm.post(storeGradingSystem.url(), {
+        preserveScroll: true,
+        onSuccess: () => resetGradingSystemForm(),
+    });
+}
+
+function removeGradingSystem(id: number) {
+    router.delete(destroyGradingSystem.url(id), {
+        preserveScroll: true,
+    });
+}
+
+function updateProgramGradingSystem(programId: number, event: Event) {
+    const value = (event.target as HTMLSelectElement).value;
+    router.patch(
+        assignGradingSystem.url(programId),
+        { grading_system_id: value ? Number(value) : null },
+        { preserveScroll: true },
+    );
+}
 
 const activeProgramIdForComponent = ref<number | null>(null);
 const componentForm = useForm({
@@ -344,6 +495,26 @@ function removeComponent(id: number) {
                         />
                     </div>
                     <div class="sm:col-span-2">
+                        <label
+                            class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                        >
+                            CGPA Grading System (School Qualifying Exam)
+                        </label>
+                        <select
+                            v-model="programForm.grading_system_id"
+                            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        >
+                            <option value="">None / Unassigned</option>
+                            <option
+                                v-for="gs in gradingSystems"
+                                :key="gs.id"
+                                :value="gs.id"
+                            >
+                                {{ gs.name }} (0.00 – {{ gs.scale_max }})
+                            </option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
                         <button
                             type="submit"
                             :disabled="programForm.processing"
@@ -355,6 +526,276 @@ function removeComponent(id: number) {
                 </form>
             </section>
         </div>
+
+        <!-- CGPA Grading Systems for School Qualifying Examination -->
+        <section
+            class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2
+                        class="text-base font-semibold text-slate-900 dark:text-white"
+                    >
+                        CGPA Grading Systems (School Qualifying Examination)
+                    </h2>
+                    <p class="mt-0.5 text-xs text-slate-500">
+                        Configure institutional/programme CGPA classification
+                        scales (e.g. Distinction, Upper Credit, Lower Credit,
+                        Pass, Fail) and assign them to each programme below.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-5 grid gap-6 lg:grid-cols-2">
+                <!-- Configured Scales -->
+                <div class="space-y-3">
+                    <div
+                        v-for="gs in gradingSystems"
+                        :key="gs.id"
+                        class="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <p
+                                        class="text-sm font-bold text-slate-900 dark:text-white"
+                                    >
+                                        {{ gs.name }}
+                                    </p>
+                                    <span
+                                        v-if="gs.is_default"
+                                        class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                                    >
+                                        Default
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-500">
+                                    Scale Max: {{ gs.scale_max }}
+                                    <span v-if="gs.description">
+                                        • {{ gs.description }}
+                                    </span>
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2 text-xs">
+                                <button
+                                    type="button"
+                                    class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                                    @click="startEditGradingSystem(gs)"
+                                >
+                                    Edit
+                                </button>
+                                <button
+                                    type="button"
+                                    class="font-semibold text-red-600 hover:underline"
+                                    @click="removeGradingSystem(gs.id)"
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            <span
+                                v-for="(band, bIdx) in gs.bands"
+                                :key="bIdx"
+                                class="rounded border px-2 py-0.5 text-[11px] font-medium"
+                                :class="
+                                    band.is_passing
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
+                                        : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200'
+                                "
+                            >
+                                {{ band.min_cgpa }}–{{ band.max_cgpa }}:
+                                <strong>{{ band.classification }}</strong>
+                            </span>
+                        </div>
+                    </div>
+                    <p
+                        v-if="gradingSystemForm.errors.name"
+                        class="text-xs text-red-600"
+                    >
+                        {{ gradingSystemForm.errors.name }}
+                    </p>
+                </div>
+
+                <!-- Create / Edit Grading System Form -->
+                <form
+                    class="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800"
+                    @submit.prevent="submitGradingSystem"
+                >
+                    <div class="flex items-center justify-between">
+                        <h3
+                            class="text-sm font-bold text-slate-900 dark:text-white"
+                        >
+                            {{
+                                editingGradingSystemId !== null
+                                    ? 'Edit Grading System'
+                                    : 'Add New Grading System'
+                            }}
+                        </h3>
+                        <button
+                            v-if="editingGradingSystemId !== null"
+                            type="button"
+                            class="text-xs text-slate-500 hover:underline"
+                            @click="resetGradingSystemForm"
+                        >
+                            Cancel Edit
+                        </button>
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div class="sm:col-span-2">
+                            <label
+                                class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                            >
+                                System Name
+                            </label>
+                            <input
+                                v-model="gradingSystemForm.name"
+                                type="text"
+                                required
+                                placeholder="e.g. Community Health 4.00 Scale"
+                                class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                            />
+                        </div>
+                        <div>
+                            <label
+                                class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                            >
+                                Max CGPA Scale
+                            </label>
+                            <input
+                                v-model="gradingSystemForm.scale_max"
+                                type="number"
+                                step="0.01"
+                                min="1"
+                                max="10"
+                                required
+                                class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div class="sm:col-span-2">
+                            <input
+                                v-model="gradingSystemForm.description"
+                                type="text"
+                                placeholder="Optional notes (e.g. Applies to 2023+ sets)"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                            />
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-xs">
+                            <input
+                                v-model="gradingSystemForm.is_default"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                            />
+                            <span>Set as Default</span>
+                        </label>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span
+                                class="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                            >
+                                CGPA Classification Bands
+                            </span>
+                            <button
+                                type="button"
+                                class="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                                @click="addBandRow"
+                            >
+                                + Add Band
+                            </button>
+                        </div>
+
+                        <div
+                            v-for="(band, idx) in gradingSystemForm.bands"
+                            :key="idx"
+                            class="grid grid-cols-12 items-center gap-2"
+                        >
+                            <input
+                                v-model="band.min_cgpa"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                required
+                                placeholder="Min"
+                                class="col-span-2 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                            />
+                            <input
+                                v-model="band.max_cgpa"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                required
+                                placeholder="Max"
+                                class="col-span-2 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                            />
+                            <input
+                                v-model="band.classification"
+                                type="text"
+                                required
+                                placeholder="Label (e.g. Distinction)"
+                                class="col-span-4 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                            />
+                            <label
+                                class="col-span-3 inline-flex items-center gap-1 text-[11px]"
+                            >
+                                <input
+                                    v-model="band.is_passing"
+                                    type="checkbox"
+                                    class="h-3.5 w-3.5 rounded border-slate-300"
+                                />
+                                <span>Pass/Eligible</span>
+                            </label>
+                            <button
+                                type="button"
+                                class="col-span-1 text-right text-xs font-bold text-red-600 hover:underline"
+                                @click="removeBandRow(idx)"
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        <p
+                            v-if="
+                                (
+                                    gradingSystemForm.errors as Record<
+                                        string,
+                                        string
+                                    >
+                                ).bands
+                            "
+                            class="text-xs text-red-600"
+                        >
+                            {{
+                                (
+                                    gradingSystemForm.errors as Record<
+                                        string,
+                                        string
+                                    >
+                                ).bands
+                            }}
+                        </p>
+                    </div>
+
+                    <button
+                        type="submit"
+                        :disabled="gradingSystemForm.processing"
+                        class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
+                    >
+                        {{
+                            editingGradingSystemId !== null
+                                ? 'Update Grading System'
+                                : 'Save Grading System'
+                        }}
+                    </button>
+                </form>
+            </div>
+        </section>
 
         <!-- Existing Bodies, Programmes & Components -->
         <section class="space-y-5">
@@ -432,13 +873,35 @@ function removeComponent(id: number) {
                                     {{ program.pass_statuses_json.join(', ') }}
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
-                                @click="openComponentModal(program.id)"
-                            >
-                                + Add Component
-                            </button>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <select
+                                    :value="program.grading_system_id ?? ''"
+                                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    title="CGPA Grading System"
+                                    @change="
+                                        updateProgramGradingSystem(
+                                            program.id,
+                                            $event,
+                                        )
+                                    "
+                                >
+                                    <option value="">No CGPA Scale</option>
+                                    <option
+                                        v-for="gs in gradingSystems"
+                                        :key="gs.id"
+                                        :value="gs.id"
+                                    >
+                                        CGPA: {{ gs.name }}
+                                    </option>
+                                </select>
+                                <button
+                                    type="button"
+                                    class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+                                    @click="openComponentModal(program.id)"
+                                >
+                                    + Add Component
+                                </button>
+                            </div>
                         </div>
 
                         <div

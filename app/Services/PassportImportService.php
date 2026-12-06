@@ -57,9 +57,11 @@ class PassportImportService
             throw new RuntimeException('Invalid or corrupted ZIP archive.');
         }
 
-        $studentsByNormalized = Student::query()
-            ->get()
-            ->keyBy('normalized_exam_number');
+        $allStudents = Student::query()->get();
+        $studentsByNormalized = $allStudents->keyBy('normalized_exam_number');
+        $studentsByMatric = $allStudents
+            ->filter(static fn (Student $s): bool => $s->normalized_matric_number !== null && $s->normalized_matric_number !== '')
+            ->keyBy('normalized_matric_number');
 
         $processedImages = 0;
         $matchedStudents = [];
@@ -106,7 +108,7 @@ class PassportImportService
                     ?? Student::normalizeForMatching(pathinfo($basename, PATHINFO_FILENAME));
 
                 /** @var Student|null $student */
-                $student = $studentsByNormalized->get($lookupKey);
+                $student = $studentsByNormalized->get($lookupKey) ?? $studentsByMatric->get($lookupKey);
                 if ($student === null) {
                     $unmatchedFiles[] = $basename;
 

@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             AdminUserSeeder::class,
             InstitutionSettingSeeder::class,
             RegulatoryStructureSeeder::class,
+            GradingSystemSeeder::class,
         ]);
     }
 }

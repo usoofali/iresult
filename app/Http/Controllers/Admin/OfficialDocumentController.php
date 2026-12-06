@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\ExamDiet;
 use App\Models\IssuedDocument;
 use App\Models\Program;
+use App\Models\QualifyingResult;
 use App\Models\RegulatoryBody;
 use App\Models\StudentExamAttempt;
+use App\Models\User;
 use App\Services\OfficialDocumentService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,10 +26,16 @@ class OfficialDocumentController extends Controller
 {
     public function index(Request $request): Response
     {
+        $mode = $request->string('mode', 'professional')->toString();
+        if (! in_array($mode, ['professional', 'qualifying'], true)) {
+            $mode = 'professional';
+        }
+
         $bodyId = $request->integer('regulatory_body_id');
         $programId = $request->integer('program_id');
         $dietId = $request->integer('exam_diet_id');
         $year = $request->integer('exam_year');
+        $qualifyingSession = $request->string('graduation_session')->trim()->toString();
         $eligibility = $request->string('eligibility', 'passed')->toString();
         $search = $request->string('search')->trim()->toString();
 
@@ -93,15 +101,73 @@ class OfficialDocumentController extends Controller
             },
         );
 
+        $qualifyingSessions = QualifyingResult::query()
+            ->select('graduation_session')
+            ->distinct()
+            ->orderByDesc('graduation_session')
+            ->pluck('graduation_session');
+
+        $qualifyingResults = QualifyingResult::query()
+            ->with([
+                'student:id,exam_number,matric_number,full_name,passport_path',
+                'program:id,regulatory_body_id,name,cadre_code',
+                'program.regulatoryBody:id,code',
+                'gradingSystem:id,name,scale_max',
+                'issuedDocuments:id,qualifying_result_id,document_type,printed_count',
+            ])
+            ->when($eligibility === 'passed', fn (Builder $q): Builder => $q->where('is_passed', true))
+            ->when($eligibility === 'blocked', fn (Builder $q): Builder => $q->where('is_passed', false))
+            ->when($programId > 0, fn (Builder $q): Builder => $q->where('program_id', $programId))
+            ->when($qualifyingSession !== '', fn (Builder $q): Builder => $q->where('graduation_session', $qualifyingSession))
+            ->when($search !== '', function (Builder $q) use ($search): void {
+                $q->where(function (Builder $inner) use ($search): void {
+                    $inner->where('matric_number', 'like', "%{$search}%")
+                        ->orWhereHas('student', function (Builder $studentQ) use ($search): void {
+                            $studentQ->where('full_name', 'like', "%{$search}%")
+                                ->orWhere('exam_number', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->orderByDesc('is_passed')
+            ->orderByDesc('graduation_session')
+            ->orderBy('matric_number')
+            ->paginate(30, ['*'], 'qualifying_page')
+            ->withQueryString()
+            ->through(static function (QualifyingResult $row): array {
+                $issued = $row->issuedDocuments->firstWhere('document_type', DocumentType::SchoolQualifying);
+
+                return [
+                    'id' => $row->id,
+                    'matric_number' => $row->matric_number,
+                    'exam_number' => $row->student?->exam_number,
+                    'full_name' => $row->student?->full_name,
+                    'has_passport' => $row->student?->passport_path !== null,
+                    'body_code' => $row->program?->regulatoryBody?->code,
+                    'cadre_code' => $row->program?->cadre_code,
+                    'program_name' => $row->program?->name,
+                    'graduation_session' => $row->graduation_session,
+                    'cgpa' => (float) $row->cgpa,
+                    'scale_max' => $row->gradingSystem !== null ? (float) $row->gradingSystem->scale_max : 4.0,
+                    'classification' => $row->classification,
+                    'is_passed' => $row->is_passed,
+                    'printed_count' => $issued !== null ? $issued->printed_count : 0,
+                ];
+            });
+
         return Inertia::render('admin/OfficialDocuments', [
+            'mode' => $mode,
             'attempts' => $attempts,
+            'qualifyingResults' => $qualifyingResults,
+            'qualifyingSessions' => $qualifyingSessions,
             'bodies' => $bodies,
             'programs' => $programs,
             'diets' => $diets,
             'filters' => [
+                'mode' => $mode,
                 'regulatory_body_id' => $bodyId > 0 ? $bodyId : null,
                 'program_id' => $programId > 0 ? $programId : null,
                 'exam_diet_id' => $dietId > 0 ? $dietId : null,
+                'graduation_session' => $qualifyingSession !== '' ? $qualifyingSession : null,
                 'exam_year' => $year > 0 ? $year : null,
                 'eligibility' => $eligibility,
                 'search' => $search !== '' ? $search : null,
@@ -116,7 +182,7 @@ class OfficialDocumentController extends Controller
         OfficialDocumentService $service,
     ): Response {
         $documentType = DocumentType::tryFrom($type);
-        if ($documentType === null) {
+        if ($documentType === null || $documentType === DocumentType::SchoolQualifying) {
             abort(404);
         }
 
@@ -145,6 +211,31 @@ class OfficialDocumentController extends Controller
         ]);
     }
 
+    public function printQualifyingSingle(
+        Request $request,
+        QualifyingResult $qualifyingResult,
+        OfficialDocumentService $service,
+    ): Response {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        try {
+            $documents = $service->issueQualifyingBatch(
+                [$qualifyingResult->id],
+                $user,
+                $request->string('issued_date')->trim()->toString() ?: null,
+            );
+        } catch (AuthorizationException $exception) {
+            abort(403, $exception->getMessage());
+        }
+
+        return Inertia::render('admin/PrintQualifyingStatements', [
+            'documents' => $documents,
+        ]);
+    }
+
     public function printBatch(Request $request, OfficialDocumentService $service): RedirectResponse
     {
         $validated = $request->validate([
@@ -160,6 +251,9 @@ class OfficialDocumentController extends Controller
         }
 
         $documentType = DocumentType::from((string) $validated['document_type']);
+        if ($documentType === DocumentType::SchoolQualifying) {
+            abort(422, 'Use the qualifying batch endpoint for School Qualifying Statements.');
+        }
 
         /** @var list<int> $attemptIds */
         $attemptIds = array_values(array_map('intval', $validated['attempt_ids']));
@@ -175,22 +269,36 @@ class OfficialDocumentController extends Controller
             abort(403, $exception->getMessage());
         }
 
-        $batchToken = (string) Str::uuid();
-        $documentIds = array_map(
-            static fn (array $doc): int => (int) $doc['id'],
-            $documents,
-        );
+        return $this->redirectWithCachedBatch($user, $documentType, $documents);
+    }
 
-        Cache::put(
-            "official_print_batch:{$user->id}:{$batchToken}",
-            [
-                'document_type' => $documentType->value,
-                'document_ids' => $documentIds,
-            ],
-            now()->addHours(2),
-        );
+    public function printQualifyingBatch(Request $request, OfficialDocumentService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'qualifying_result_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'qualifying_result_ids.*' => ['required', 'integer', 'exists:qualifying_results,id'],
+            'issued_date' => ['nullable', 'date'],
+        ]);
 
-        return redirect()->route('admin.documents.print.show', ['batch' => $batchToken]);
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        /** @var list<int> $qualifyingIds */
+        $qualifyingIds = array_values(array_map('intval', $validated['qualifying_result_ids']));
+
+        try {
+            $documents = $service->issueQualifyingBatch(
+                $qualifyingIds,
+                $user,
+                isset($validated['issued_date']) ? (string) $validated['issued_date'] : null,
+            );
+        } catch (AuthorizationException $exception) {
+            abort(403, $exception->getMessage());
+        }
+
+        return $this->redirectWithCachedBatch($user, DocumentType::SchoolQualifying, $documents);
     }
 
     public function showBatch(Request $request, OfficialDocumentService $service): Response|RedirectResponse
@@ -226,12 +334,40 @@ class OfficialDocumentController extends Controller
             ->values()
             ->all();
 
-        $page = $documentType === DocumentType::Statement
-            ? 'admin/PrintStatements'
-            : 'admin/PrintTestimonials';
+        $page = match ($documentType) {
+            DocumentType::Statement => 'admin/PrintStatements',
+            DocumentType::Testimonial => 'admin/PrintTestimonials',
+            DocumentType::SchoolQualifying => 'admin/PrintQualifyingStatements',
+        };
 
         return Inertia::render($page, [
             'documents' => $documents,
         ]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $documents
+     */
+    private function redirectWithCachedBatch(
+        User $user,
+        DocumentType $documentType,
+        array $documents,
+    ): RedirectResponse {
+        $batchToken = (string) Str::uuid();
+        $documentIds = array_map(
+            static fn (array $doc): int => (int) $doc['id'],
+            $documents,
+        );
+
+        Cache::put(
+            "official_print_batch:{$user->id}:{$batchToken}",
+            [
+                'document_type' => $documentType->value,
+                'document_ids' => $documentIds,
+            ],
+            now()->addHours(2),
+        );
+
+        return redirect()->route('admin.documents.print.show', ['batch' => $batchToken]);
     }
 }
