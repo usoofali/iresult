@@ -27,7 +27,7 @@ class QrCodeSvgService
         6 => ['size' => 41, 'data_cw' => 136, 'ec_cw' => 18, 'align' => [6, 34]],
     ];
 
-    public function generateSvg(string $payload, int $quietZone = 2): string
+    public function generateSvg(string $payload, int $quietZone = 4): string
     {
         $bytes = array_values(unpack('C*', $payload) ?: []);
         $byteCount = count($bytes);
@@ -309,7 +309,18 @@ class QrCodeSvgService
 
         foreach ($centers as $rCenter) {
             foreach ($centers as $cCenter) {
-                if ($reserved[$rCenter][$cCenter]) {
+                $overlaps = false;
+                for ($r = -2; $r <= 2 && ! $overlaps; $r++) {
+                    for ($c = -2; $c <= 2; $c++) {
+                        if ($reserved[$rCenter + $r][$cCenter + $c]) {
+                            $overlaps = true;
+
+                            break;
+                        }
+                    }
+                }
+
+                if ($overlaps) {
                     continue;
                 }
 
@@ -460,19 +471,19 @@ class QrCodeSvgService
             $bits[] = ($format >> $i) & 1;
         }
 
-        // First copy around top-left finder
-        $rowCoords = [0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8];
-        $colCoords = [8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0];
+        // First copy around top-left finder: bits[0..7] horizontally, bits[8..14] vertically
+        $rowCoords = [8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0];
+        $colCoords = [0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8];
         for ($i = 0; $i < 15; $i++) {
             $matrix[$rowCoords[$i]][$colCoords[$i]] = $bits[$i];
         }
 
-        // Second copy around top-right and bottom-left finders
-        for ($i = 0; $i < 8; $i++) {
-            $matrix[8][$size - 1 - $i] = $bits[$i];
+        // Second copy: bits[0..6] vertically on bottom-left, bits[7..14] horizontally on top-right
+        for ($i = 0; $i < 7; $i++) {
+            $matrix[$size - 1 - $i][8] = $bits[$i];
         }
-        for ($i = 8; $i < 15; $i++) {
-            $matrix[$size - 15 + $i][8] = $bits[$i];
+        for ($i = 7; $i < 15; $i++) {
+            $matrix[8][$size - 15 + $i] = $bits[$i];
         }
     }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
-import { home } from '@/routes';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { index as verifyIndex } from '@/routes/verify';
 import type { InstitutionSettings } from '@/types';
 
 const page = usePage<{ institution: InstitutionSettings }>();
@@ -51,16 +51,36 @@ type DocumentSnapshot = {
     }[];
 };
 
-defineProps<{
+const props = defineProps<{
     verified: boolean;
+    searched?: boolean;
     document: {
         document_type: 'statement' | 'testimonial';
         verification_token: string;
         issued_date: string;
         printed_count: number;
+        passport_url?: string | null;
         snapshot: DocumentSnapshot;
     } | null;
 }>();
+
+const lookupToken = ref(props.document?.verification_token ?? '');
+
+const resolvedPassportUrl = computed(
+    () =>
+        props.document?.passport_url ??
+        props.document?.snapshot.student.passport_url ??
+        null,
+);
+
+function submitLookup() {
+    const trimmed = lookupToken.value.trim();
+    if (trimmed === '') {
+        return;
+    }
+
+    router.get(verifyIndex.url({ query: { token: trimmed } }));
+}
 </script>
 
 <template>
@@ -98,8 +118,37 @@ defineProps<{
                 </p>
             </div>
 
+            <!-- Token Lookup Form -->
+            <form
+                class="flex gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                @submit.prevent="submitLookup"
+            >
+                <input
+                    v-model="lookupToken"
+                    type="text"
+                    required
+                    placeholder="Enter verification token (e.g. 01K...)"
+                    class="flex-1 rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs uppercase outline-none focus:border-emerald-700 dark:border-slate-700 dark:bg-slate-800"
+                />
+                <button
+                    type="submit"
+                    class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+                >
+                    Verify
+                </button>
+            </form>
+
             <div
-                v-if="!verified || !document"
+                v-if="searched === false"
+                class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+            >
+                Scan the QR code printed on an official Statement of Result or
+                Testimonial, or enter its verification token above to confirm
+                authenticity.
+            </div>
+
+            <div
+                v-else-if="!verified || !document"
                 class="rounded-2xl border border-red-300 bg-red-50 p-8 text-center shadow-sm dark:border-red-800 dark:bg-red-950/40"
             >
                 <p class="text-lg font-bold text-red-800 dark:text-red-300">
@@ -144,13 +193,17 @@ defineProps<{
                     </span>
                 </div>
 
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <img
-                        v-if="document.snapshot.student.passport_url"
-                        :src="document.snapshot.student.passport_url"
-                        :alt="document.snapshot.student.full_name"
-                        class="h-24 w-24 rounded-lg border border-slate-200 object-cover"
-                    />
+                <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+                    <div
+                        v-if="resolvedPassportUrl"
+                        class="shrink-0 overflow-hidden rounded-xl border-2 border-emerald-200 bg-slate-50 p-1 shadow-xs dark:border-emerald-800"
+                    >
+                        <img
+                            :src="resolvedPassportUrl"
+                            :alt="document.snapshot.student.full_name"
+                            class="h-28 w-24 rounded-lg object-cover"
+                        />
+                    </div>
                     <dl class="grid flex-1 gap-2 text-xs sm:grid-cols-2">
                         <div>
                             <dt class="text-slate-500">Candidate Name</dt>
@@ -275,15 +328,6 @@ defineProps<{
                         </p>
                     </div>
                 </div>
-            </div>
-
-            <div class="text-center">
-                <Link
-                    :href="home()"
-                    class="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
-                >
-                    Return to Student Result Portal
-                </Link>
             </div>
         </div>
     </div>

@@ -25,6 +25,7 @@ Route::get('/result-slip', [StudentResultController::class, 'show'])->name('stud
 Route::post('/result-logout', [StudentResultController::class, 'logout'])->name('student.logout');
 
 // Public QR Document Verification (no authentication required)
+Route::get('/verify', [DocumentVerificationController::class, 'index'])->name('verify.index');
 Route::get('/verify/{token}', [DocumentVerificationController::class, 'show'])->name('verify.show');
 
 Route::prefix('admin')->name('admin.')->group(function (): void {
@@ -69,6 +70,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         // Bulk Passport ZIP Upload
         Route::get('/passport-imports', [PassportImportController::class, 'index'])->name('passport-imports.index');
         Route::post('/passport-imports', [PassportImportController::class, 'store'])->name('passport-imports.store');
+        Route::post('/passport-imports/chunks', [PassportImportController::class, 'uploadChunk'])->name('passport-imports.chunks');
 
         // PIN Management
         Route::get('/pins', [ResultPinController::class, 'index'])->name('pins.index');
@@ -85,6 +87,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         // Official Statements of Result & Testimonials (Eligibility-gated)
         Route::get('/documents', [OfficialDocumentController::class, 'index'])->name('documents.index');
         Route::get('/documents/preview/{attempt}/{type}', [OfficialDocumentController::class, 'printSingle'])->name('documents.preview');
+        Route::get('/documents/print', [OfficialDocumentController::class, 'showBatch'])->name('documents.print.show');
         Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');
 
         // System / Institution Settings (Admin only)

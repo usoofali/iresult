@@ -40,20 +40,22 @@ class StudentResultService
             ->orderByDesc('id')
             ->get();
 
-        $matchedPin = null;
-        foreach ($candidatePins as $pin) {
-            if ($pin->matchesPlainPin($cleanPin)) {
-                $matchedPin = $pin;
+        $matchingPins = $candidatePins
+            ->filter(static fn (ResultPin $pin): bool => $pin->matchesPlainPin($cleanPin))
+            ->values();
 
-                break;
-            }
-        }
-
-        if ($matchedPin === null) {
+        if ($matchingPins->isEmpty()) {
             throw ValidationException::withMessages([
                 'exam_number' => 'Invalid Exam / Index Number or Result PIN.',
             ]);
         }
+
+        /** @var ResultPin $matchedPin */
+        $matchedPin = $matchingPins->first(
+            static fn (ResultPin $pin): bool => $pin->isValidForVerification()
+                && $pin->examDiet instanceof ExamDiet
+                && $pin->examDiet->is_published,
+        ) ?? $matchingPins->first();
 
         if (! $matchedPin->isValidForVerification()) {
             throw ValidationException::withMessages([

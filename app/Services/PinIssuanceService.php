@@ -35,6 +35,27 @@ class PinIssuanceService
         throw new RuntimeException('Unable to generate a non-weak random PIN.');
     }
 
+    private function generateUniquePinForStudent(int $studentId, int $length): string
+    {
+        $existingPins = ResultPin::query()
+            ->where('student_id', $studentId)
+            ->where('status', '!=', PinStatus::Revoked->value)
+            ->get();
+
+        for ($attempt = 0; $attempt < 30; $attempt++) {
+            $candidate = $this->generateRandomPin($length);
+            $collides = $existingPins->contains(
+                static fn (ResultPin $pin): bool => $pin->matchesPlainPin($candidate),
+            );
+
+            if (! $collides) {
+                return $candidate;
+            }
+        }
+
+        return $this->generateRandomPin($length);
+    }
+
     public function isWeakPin(string $pin): bool
     {
         if (preg_match('/^(\d)\1+$/', $pin) === 1) {
@@ -111,7 +132,7 @@ class PinIssuanceService
                         ->update(['status' => PinStatus::Revoked->value]);
                 }
 
-                $plainPin = $this->generateRandomPin($length);
+                $plainPin = $this->generateUniquePinForStudent((int) $studentId, $length);
 
                 ResultPin::query()->create([
                     'student_id' => $studentId,
@@ -150,7 +171,7 @@ class PinIssuanceService
                 ->where('status', '!=', PinStatus::Revoked->value)
                 ->update(['status' => PinStatus::Revoked->value]);
 
-            $plainPin = $this->generateRandomPin($length);
+            $plainPin = $this->generateUniquePinForStudent($student->id, $length);
 
             return ResultPin::query()->create([
                 'student_id' => $student->id,
@@ -185,7 +206,7 @@ class PinIssuanceService
             return $existing;
         }
 
-        $plainPin = $this->generateRandomPin($length);
+        $plainPin = $this->generateUniquePinForStudent($order->student_id, $length);
 
         return ResultPin::query()->create([
             'student_id' => $order->student_id,

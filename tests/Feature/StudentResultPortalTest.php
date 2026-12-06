@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ExamType;
 use App\Enums\PinStatus;
 use App\Models\ExamDiet;
 use App\Models\ResultPin;
@@ -138,4 +139,79 @@ test('student login endpoint is rate limited after ten attempts', function (): v
         'exam_number' => 'B/130/999/26',
         'pin' => '99999',
     ])->assertStatus(429);
+});
+
+test('auto-detect resolves regular vs resit exam unambiguously from the student PIN when exam diet is omitted', function (): void {
+    $student = Student::factory()->create(['exam_number' => 'B/130/777/26']);
+
+    $regularDiet = ExamDiet::factory()->create([
+        'title' => '2026 Regular Exam',
+        'exam_year' => 2026,
+        'exam_type' => ExamType::Regular,
+        'is_published' => true,
+    ]);
+    $resitDiet = ExamDiet::factory()->create([
+        'title' => '2026 Resit Exam',
+        'exam_year' => 2026,
+        'exam_type' => ExamType::Resit,
+        'is_published' => true,
+    ]);
+
+    StudentExamAttempt::factory()->referred()->create([
+        'student_id' => $student->id,
+        'exam_diet_id' => $regularDiet->id,
+        'overall_status' => 'REFER',
+        'referred_or_carryover_items' => 'P1',
+    ]);
+    StudentExamAttempt::factory()->create([
+        'student_id' => $student->id,
+        'exam_diet_id' => $resitDiet->id,
+        'attempt_number' => 2,
+        'overall_status' => 'PASS',
+        'is_passed' => true,
+    ]);
+
+    ResultPin::factory()->create([
+        'student_id' => $student->id,
+        'exam_diet_id' => $regularDiet->id,
+        'pin_code_encrypted' => '19384',
+    ]);
+    ResultPin::factory()->create([
+        'student_id' => $student->id,
+        'exam_diet_id' => $resitDiet->id,
+        'pin_code_encrypted' => '84729',
+    ]);
+
+    // Using Regular PIN without selecting Exam Diet shows the Regular (REFER) result
+    $this->post(route('student.check'), [
+        'exam_number' => 'B/130/777/26',
+        'pin' => '19384',
+    ])->assertRedirect(route('student.slip'));
+
+    $this->get(route('student.slip'))
+        ->assertOk()
+        ->assertSee('2026 Regular Exam')
+        ->assertSee('REFER');
+
+    $this->post(route('student.logout'));
+
+    // Using Resit PIN without selecting Exam Diet shows the Resit (PASS) result
+    $this->post(route('student.check'), [
+        'exam_number' => 'B/130/777/26',
+        'pin' => '84729',
+    ])->assertRedirect(route('student.slip'));
+
+    $this->get(route('student.slip'))
+        ->assertOk()
+        ->assertSee('2026 Resit Exam')
+        ->assertSee('PASS');
+
+    $this->post(route('student.logout'));
+
+    // Selecting Resit diet explicitly with Regular PIN must be rejected
+    $this->post(route('student.check'), [
+        'exam_number' => 'B/130/777/26',
+        'pin' => '19384',
+        'exam_diet_id' => $resitDiet->id,
+    ])->assertSessionHasErrors('exam_number');
 });

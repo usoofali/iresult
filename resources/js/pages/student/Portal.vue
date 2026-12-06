@@ -182,9 +182,19 @@ function submit() {
                                     :value="diet.id"
                                 >
                                     {{ diet.regulatory_body?.code }} —
-                                    {{ diet.title }} ({{ diet.exam_year }})
+                                    {{ diet.title }} ({{ diet.exam_year }} •
+                                    {{
+                                        diet.exam_type === 'resit'
+                                            ? 'Resit Exam'
+                                            : 'Regular Exam'
+                                    }})
                                 </option>
                             </select>
+                            <p class="mt-1 text-[11px] text-slate-500">
+                                Leave on Auto-detect to match the Regular or
+                                Resit exam tied to your PIN, or pick a specific
+                                diet.
+                            </p>
                         </div>
 
                         <button

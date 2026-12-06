@@ -32,6 +32,26 @@ class PassportImportService
             throw new RuntimeException('Unable to read the uploaded ZIP archive.');
         }
 
+        return $this->importZipFromPath($zipPath);
+    }
+
+    /**
+     * Process a ZIP archive from a filesystem path and match photos to students.
+     *
+     * @return array{
+     *     processed_images: int,
+     *     matched_count: int,
+     *     unmatched_files: list<string>,
+     *     invalid_files: list<string>,
+     *     matched_students: list<array{exam_number: string, full_name: string, filename: string}>,
+     *     students_missing_passport_count: int,
+     *     students_missing_passport: list<array{exam_number: string, full_name: string}>
+     * }
+     */
+    public function importZipFromPath(string $zipPath): array
+    {
+        @set_time_limit(180);
+
         $zip = new ZipArchive;
         if ($zip->open($zipPath) !== true) {
             throw new RuntimeException('Invalid or corrupted ZIP archive.');

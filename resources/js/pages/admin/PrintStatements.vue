@@ -142,7 +142,7 @@ function triggerPrint() {
                 :key="doc.id"
                 class="statement-sheet relative mx-auto box-border flex h-[297mm] w-[210mm] flex-col justify-between bg-[#faf9f5] p-[11mm] shadow-xl print:m-0 print:shadow-none"
             >
-                <!-- Ornate Outer Frame matching statement.jpg -->
+                <!-- Ornate Outer Frame -->
                 <div
                     class="pointer-events-none absolute inset-[5mm] border-[6px] border-[#64748b]/40"
                     style="
@@ -192,12 +192,12 @@ function triggerPrint() {
                         <!-- Institution Header -->
                         <div class="mt-2 text-center">
                             <h1
-                                class="font-sans text-[22px] leading-tight font-black tracking-tight text-[#1e3a5f] uppercase"
+                                class="font-display text-[21px] leading-tight font-extrabold tracking-wide text-[#1e3a5f] uppercase"
                             >
                                 {{ instFor(doc).institution_name }}
                             </h1>
                             <p
-                                class="mt-1 text-[11px] font-semibold text-[#7f1d1d]"
+                                class="mt-1 text-[11px] font-semibold tracking-wide text-[#7f1d1d]"
                             >
                                 ADDRESS: {{ instFor(doc).address }}
                             </p>
@@ -205,16 +205,16 @@ function triggerPrint() {
 
                         <!-- Title & Passport Row -->
                         <div
-                            class="mt-2 flex items-start justify-between gap-4"
+                            class="mt-6 flex items-start justify-between gap-5"
                         >
                             <div class="flex-1 pt-2 text-center">
                                 <p
-                                    class="border-b border-[#991b1b]/60 pb-0.5 font-serif text-[25px] text-[#991b1b] italic"
+                                    class="inline-block border-b border-[#991b1b]/60 px-6 pb-0.5 font-script text-[42px] leading-none text-[#991b1b]"
                                 >
                                     Statement of Result
                                 </p>
                                 <p
-                                    class="mt-2 text-[13px] font-extrabold tracking-wide text-[#1e293b] uppercase"
+                                    class="mt-2.5 text-[13px] font-extrabold tracking-wide text-[#1e293b] uppercase"
                                 >
                                     {{
                                         doc.snapshot.regulatory_body
@@ -247,12 +247,12 @@ function triggerPrint() {
                         <div class="mt-3 space-y-2 text-[13px]">
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-44 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
                                 >
-                                    Name of Candidate
+                                    Name of Candidate:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-2 font-serif text-[16px] font-semibold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[24px] leading-tight font-bold text-[#1e3a5f] italic"
                                 >
                                     {{ doc.snapshot.student.full_name }}
                                 </span>
@@ -260,12 +260,12 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-44 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
                                 >
-                                    Candidates Number:
+                                    Examination Number:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-2 font-serif text-[15px] font-bold text-[#991b1b] italic"
+                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-bold tracking-wider text-[#991b1b] italic"
                                 >
                                     {{ doc.snapshot.student.exam_number }}
                                 </span>
@@ -273,25 +273,25 @@ function triggerPrint() {
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-44 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
                                 >
-                                    Date of Issued:
+                                    Date of Issue:
                                 </span>
                                 <span
-                                    class="min-h-[20px] flex-1 border-b border-slate-700 px-2 font-serif text-[15px] font-semibold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-semibold text-[#1e3a5f] italic"
                                 >
-                                    &nbsp;
+                                    {{ doc.snapshot.issued_date_display }}
                                 </span>
                             </div>
 
                             <div class="flex items-baseline gap-2">
                                 <span
-                                    class="w-44 shrink-0 font-bold text-slate-800 uppercase"
+                                    class="w-48 shrink-0 font-bold text-slate-800 uppercase"
                                 >
                                     Department:
                                 </span>
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-2 font-serif text-[15px] font-semibold text-[#1e3a5f] italic"
+                                    class="flex-1 border-b border-slate-700 px-3 text-center font-certificate text-[18px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{
                                         doc.snapshot.program.department_name.replace(
@@ -313,12 +313,12 @@ function triggerPrint() {
                                         <th
                                             class="border border-slate-800 px-3 py-1.5 text-center font-bold uppercase"
                                         >
-                                            Subject
+                                            Subject / Component
                                         </th>
                                         <th
                                             class="border border-slate-800 px-3 py-1.5 text-center font-bold uppercase"
                                         >
-                                            Marks
+                                            Marks / Grade
                                         </th>
                                         <th
                                             class="border border-slate-800 px-3 py-1.5 text-center font-bold uppercase"
@@ -346,7 +346,8 @@ function triggerPrint() {
                                                 v-if="comp.credit_unit"
                                                 class="text-[11px] font-normal"
                                             >
-                                                ({{ comp.credit_unit }} CU)
+                                                ({{ comp.credit_unit }} Credit
+                                                Units)
                                             </span>
                                         </td>
                                         <td
@@ -380,7 +381,7 @@ function triggerPrint() {
                                                 doc.snapshot.attempt.total_pct.toFixed(
                                                     2,
                                                 )
-                                            }}
+                                            }}%
                                         </td>
                                         <td
                                             class="border border-slate-800 px-3 py-1.5 text-center font-bold text-slate-900 uppercase"
@@ -417,7 +418,7 @@ function triggerPrint() {
 
                             <div class="mt-2 flex justify-end">
                                 <p
-                                    class="font-serif text-[16px] font-bold text-[#1e293b] italic"
+                                    class="font-certificate text-[18px] font-bold text-[#1e293b] italic"
                                 >
                                     {{ doc.snapshot.attempt.attempt_ordinal }}
                                 </p>
@@ -425,20 +426,20 @@ function triggerPrint() {
                         </div>
                     </div>
 
-                    <!-- Footer: Blank Date Line, Verification QR Code, Blank Provost Signature Line (for pen signature & physical stamp) -->
+                    <!-- Footer: Blank Date Signed Line, Verification QR Code, Blank Provost Signature Line -->
                     <div class="mt-4 flex items-end justify-between gap-4">
                         <div class="w-44 pt-8 text-center">
                             <div class="h-6 border-b border-slate-800" />
                             <p
                                 class="mt-1 text-[11px] font-bold tracking-wider text-slate-800 uppercase"
                             >
-                                Date
+                                Date Signed
                             </p>
                         </div>
 
                         <div class="flex flex-col items-center">
                             <div
-                                class="h-[24mm] w-[24mm] border border-slate-300 bg-white p-0.5"
+                                class="h-[27mm] w-[27mm] bg-white"
                                 v-html="doc.qr_svg"
                             />
                             <p

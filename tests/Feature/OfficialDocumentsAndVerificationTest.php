@@ -22,6 +22,30 @@ test('qr code svg service generates valid vector svg for verification urls', fun
     $longSvg = $qr->generateSvg('https://results.cshtgusau.edu.ng/verify/01JABCDEF1234567890ABCDEFGHJKLMNPQRST');
     expect($longSvg)->toStartWith('<svg ');
     expect($longSvg)->toContain('</svg>');
+
+    // Verify 4-module quiet zone & mirrored ISO 18004 format information strips
+    preg_match('/viewBox="0 0 (\d+) \d+"/', $shortSvg, $viewBox);
+    $total = (int) $viewBox[1];
+    $size = $total - 8;
+    $grid = array_fill(0, $size, array_fill(0, $size, 0));
+    preg_match_all('/M(\d+) (\d+)h1v1h-1z/', $shortSvg, $matches, PREG_SET_ORDER);
+    foreach ($matches as $match) {
+        $grid[(int) $match[2] - 4][(int) $match[1] - 4] = 1;
+    }
+
+    // Format info copies (bits 0..14) around top-left and bottom-left/top-right must match bit-for-bit
+    $copyOne = [
+        [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+        [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+    ];
+    $copyTwo = [
+        [$size - 1, 8], [$size - 2, 8], [$size - 3, 8], [$size - 4, 8], [$size - 5, 8], [$size - 6, 8], [$size - 7, 8],
+        [8, $size - 8], [8, $size - 7], [8, $size - 6], [8, $size - 5], [8, $size - 4], [8, $size - 3], [8, $size - 2], [8, $size - 1],
+    ];
+    for ($i = 0; $i < 15; $i++) {
+        expect($grid[$copyOne[$i][0]][$copyOne[$i][1]])
+            ->toBe($grid[$copyTwo[$i][0]][$copyTwo[$i][1]]);
+    }
 });
 
 test('guests are blocked from admin official document routes', function (): void {
@@ -108,8 +132,9 @@ test('admin can issue single and batch official statements and testimonials and 
     expect($issuedStatement->printed_count)->toBe(2);
     expect($issuedStatement->verification_token)->toBe($originalToken);
 
-    // Batch testimonial printing
+    // Batch testimonial printing (PRG redirect to refresh-safe GET /admin/documents/print)
     $batchResponse = $this->actingAs($admin)
+        ->followingRedirects()
         ->post(route('admin.documents.print'), [
             'attempt_ids' => $passedAttempts->pluck('id')->all(),
             'document_type' => DocumentType::Testimonial->value,
@@ -125,6 +150,11 @@ test('admin can issue single and batch official statements and testimonials and 
     expect(
         IssuedDocument::query()->where('document_type', DocumentType::Testimonial->value)->count(),
     )->toBe(3);
+
+    // Direct GET /admin/documents/print without a batch token redirects cleanly instead of 405
+    $this->actingAs($admin)
+        ->get(route('admin.documents.print.show'))
+        ->assertRedirect(route('admin.documents.index'));
 });
 
 test('public qr verification endpoint verifies authentic documents without login and rejects unknown tokens', function (): void {
@@ -158,12 +188,20 @@ test('public qr verification endpoint verifies authentic documents without login
 
     $doc = IssuedDocument::query()->firstOrFail();
 
-    // Public access without logging in
+    // Public access without logging in (also falls back to student's passport if uploaded after issue)
+    $student->update(['passport_path' => 'passports/MLSCN251234.jpg']);
+
     $verifyResponse = $this->get(route('verify.show', $doc->verification_token));
     $verifyResponse->assertOk();
     $verifyResponse->assertSee('HALIMATU NASIR SULAIMAN');
     $verifyResponse->assertSee('MLSCN/25/1234');
+    $verifyResponse->assertSee('/storage/passports/MLSCN251234.jpg');
     $verifyResponse->assertSee('Authentic Official Document Verified');
+
+    // Public /verify index & query lookup
+    $this->get(route('verify.index'))->assertOk();
+    $this->get(route('verify.index', ['token' => $doc->verification_token]))
+        ->assertRedirect(route('verify.show', $doc->verification_token));
 
     // Unknown token
     $invalidResponse = $this->get(route('verify.show', 'NONEXISTENT-TOKEN-123'));

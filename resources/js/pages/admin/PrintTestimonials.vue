@@ -82,21 +82,21 @@ function triggerPrint() {
                 :key="doc.id"
                 class="testimonial-sheet relative mx-auto box-border flex h-[210mm] w-[297mm] flex-col justify-between overflow-hidden bg-[#f8f9f5] p-[12mm] shadow-xl print:m-0 print:shadow-none"
             >
-                <!-- Geometric Green / Red Frame matching testimonial.jpg -->
+                <!-- Geometric Green / Red Frame -->
                 <div
                     class="pointer-events-none absolute inset-[4mm] border-[6px] border-[#1f3b2c]"
                 />
                 <div
                     class="pointer-events-none absolute inset-[8mm] rounded-2xl border-2 border-[#b91c1c]"
                 />
-                <!-- Top-left corner diagonal red/green accent -->
+                <!-- Top-left corner diagonal accent -->
                 <div
                     class="pointer-events-none absolute -top-10 -left-10 h-44 w-44 rotate-45 bg-[#1f3b2c]"
                 />
                 <div
                     class="pointer-events-none absolute -top-6 -left-6 h-32 w-32 rotate-45 border-4 border-[#b91c1c] bg-[#b91c1c]/85"
                 />
-                <!-- Bottom-right corner diagonal red/green accent -->
+                <!-- Bottom-right corner diagonal accent -->
                 <div
                     class="pointer-events-none absolute -right-10 -bottom-10 h-44 w-44 rotate-45 bg-[#1f3b2c]"
                 />
@@ -109,12 +109,12 @@ function triggerPrint() {
                     :src="instFor(doc).logo_path"
                     alt=""
                     aria-hidden="true"
-                    class="pointer-events-none absolute top-1/2 left-1/2 h-[95mm] w-[95mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.1]"
+                    class="pointer-events-none absolute top-1/2 left-1/2 h-[95mm] w-[95mm] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.09]"
                 />
 
                 <!-- Content -->
                 <div
-                    class="relative z-10 flex flex-1 flex-col justify-between px-[14mm] py-[8mm]"
+                    class="relative z-10 flex flex-1 flex-col justify-between px-[16mm] py-[7mm]"
                 >
                     <!-- Header -->
                     <div class="flex items-center gap-6">
@@ -125,12 +125,12 @@ function triggerPrint() {
                         />
                         <div class="flex-1 text-center">
                             <h1
-                                class="font-sans text-[28px] leading-tight font-black tracking-tight text-[#1e3a5f] uppercase"
+                                class="font-display text-[25px] leading-tight font-extrabold tracking-wide text-[#1e3a5f] uppercase"
                             >
                                 {{ instFor(doc).institution_name }}
                             </h1>
                             <p
-                                class="mt-1 text-[13px] font-semibold text-[#991b1b]"
+                                class="mt-1 text-[12px] font-semibold tracking-wide text-[#991b1b]"
                             >
                                 ADDRESS: {{ instFor(doc).address }}
                             </p>
@@ -141,62 +141,68 @@ function triggerPrint() {
                     <!-- Title & Body -->
                     <div class="mx-auto w-full max-w-[235mm] text-center">
                         <h2
-                            class="font-serif text-[42px] leading-none text-[#b91c1c] italic underline decoration-[#b91c1c]/60 underline-offset-8"
+                            class="inline-block border-b-2 border-[#991b1b]/50 px-12 pb-1 font-script text-[58px] leading-none text-[#991b1b]"
                         >
                             Testimonial
                         </h2>
 
                         <div
-                            class="mt-5 space-y-2.5 text-[15px] text-slate-900"
+                            class="mt-4 space-y-2 font-certificate text-[17px] text-slate-900"
                         >
-                            <p class="font-medium">This is to certify that</p>
+                            <p class="font-medium tracking-wide">
+                                This is to certify that
+                            </p>
 
                             <p
-                                class="mx-auto max-w-[190mm] border-b border-slate-700 pb-0.5 font-serif text-[22px] font-bold text-[#1f3b2c] italic"
+                                class="mx-auto max-w-[185mm] border-b border-slate-700 pb-0.5 text-[24px] font-bold tracking-wide text-[#1f3b2c] italic"
                             >
                                 {{ doc.snapshot.student.full_name }}
                             </p>
 
                             <p class="flex items-baseline justify-center gap-3">
-                                <span class="font-medium">With Exams No:</span>
+                                <span class="font-medium"
+                                    >With Examination Number:</span
+                                >
                                 <span
-                                    class="min-w-[85mm] border-b border-slate-700 px-3 font-serif text-[18px] font-bold text-[#b91c1c] italic"
+                                    class="min-w-[85mm] border-b border-slate-700 px-3 text-[20px] font-bold tracking-wider text-[#991b1b] italic"
                                 >
                                     {{ doc.snapshot.student.exam_number }}
                                 </span>
                             </p>
 
-                            <p class="font-medium">
-                                Has completed all prescribed course of study,
-                                sat and pass his/her
+                            <p class="pt-0.5 font-medium">
+                                having duly completed the prescribed course of
+                                study, sat for and passed the
                             </p>
 
                             <p class="flex items-baseline justify-center gap-3">
                                 <span class="font-medium"
-                                    >final Examination for :</span
+                                    >Final Qualifying Examination in:</span
                                 >
                                 <span
-                                    class="min-w-[125mm] border-b border-slate-700 px-3 font-serif text-[18px] font-bold text-[#1e3a5f] italic"
+                                    class="min-w-[125mm] border-b border-slate-700 px-4 text-[20px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{ doc.snapshot.program.name }}
                                 </span>
                             </p>
 
                             <p
-                                class="flex items-baseline justify-center gap-4 pt-1"
+                                class="flex items-baseline justify-center gap-4 pt-0.5"
                             >
-                                <span class="font-medium">From</span>
+                                <span class="font-medium"
+                                    >During the period from</span
+                                >
                                 <span
-                                    class="min-w-[32mm] border-b border-slate-700 px-2 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                    class="min-w-[30mm] border-b border-slate-700 px-2 text-[19px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{
                                         doc.snapshot.student.entry_year ??
                                         doc.snapshot.exam_diet.exam_year - 3
                                     }}
                                 </span>
-                                <span class="font-medium">To</span>
+                                <span class="font-medium">to</span>
                                 <span
-                                    class="min-w-[32mm] border-b border-slate-700 px-2 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                    class="min-w-[30mm] border-b border-slate-700 px-2 text-[19px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{
                                         doc.snapshot.student.graduation_year ??
@@ -205,42 +211,54 @@ function triggerPrint() {
                                 </span>
                             </p>
 
-                            <p class="pt-1 font-medium">
-                                During the period of study he/she was found to
-                                possess the following qualities:
+                            <p class="pt-0.5 font-medium">
+                                Throughout this period of study, the candidate
+                                was found to possess the following qualities:
                             </p>
                         </div>
 
-                        <!-- Evaluations -->
+                        <!-- Centered Evaluation Block with Centered Remark Values -->
                         <div
-                            class="mx-auto mt-4 max-w-[165mm] space-y-2 text-left text-[15px]"
+                            class="mx-auto mt-3.5 w-[135mm] space-y-2 font-certificate text-[17px]"
                         >
-                            <div class="flex items-baseline gap-3">
-                                <span class="w-44 shrink-0 font-semibold"
-                                    >1. Academic Record</span
-                                >
+                            <div
+                                class="flex items-baseline justify-center gap-4"
+                            >
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                    class="w-44 shrink-0 text-left font-semibold text-slate-900"
+                                >
+                                    1. Academic Record:
+                                </span>
+                                <span
+                                    class="flex-1 border-b border-slate-700 px-4 text-center text-[19px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{ doc.snapshot.student.academic_record }}
                                 </span>
                             </div>
-                            <div class="flex items-baseline gap-3">
-                                <span class="w-44 shrink-0 font-semibold"
-                                    >2. Conduct:</span
-                                >
+                            <div
+                                class="flex items-baseline justify-center gap-4"
+                            >
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                    class="w-44 shrink-0 text-left font-semibold text-slate-900"
+                                >
+                                    2. Conduct:
+                                </span>
+                                <span
+                                    class="flex-1 border-b border-slate-700 px-4 text-center text-[19px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{ doc.snapshot.student.conduct }}
                                 </span>
                             </div>
-                            <div class="flex items-baseline gap-3">
-                                <span class="w-44 shrink-0 font-semibold"
-                                    >3. Comment:</span
-                                >
+                            <div
+                                class="flex items-baseline justify-center gap-4"
+                            >
                                 <span
-                                    class="flex-1 border-b border-slate-700 px-3 font-serif text-[17px] font-bold text-[#1e3a5f] italic"
+                                    class="w-44 shrink-0 text-left font-semibold text-slate-900"
+                                >
+                                    3. Comment:
+                                </span>
+                                <span
+                                    class="flex-1 border-b border-slate-700 px-4 text-center text-[19px] font-bold text-[#1e3a5f] italic"
                                 >
                                     {{
                                         doc.snapshot.student.testimonial_comment
@@ -251,15 +269,15 @@ function triggerPrint() {
                     </div>
 
                     <!-- Footer: Date, QR Code, Blank Provost Signature Line (for wet-ink signature) -->
-                    <div class="mt-4 flex items-end justify-between gap-6">
+                    <div class="mt-3 flex items-end justify-between gap-6">
                         <div class="w-56 text-center">
                             <p
-                                class="border-b border-slate-800 pb-0.5 font-serif text-[15px] text-[#1e3a5f] italic"
+                                class="border-b border-slate-800 pb-0.5 font-certificate text-[17px] font-semibold text-[#1e3a5f] italic"
                             >
                                 {{ doc.issued_date }}
                             </p>
                             <p
-                                class="mt-1 text-[12px] font-bold tracking-wider text-slate-800 uppercase"
+                                class="mt-1 text-[11px] font-bold tracking-wider text-slate-800 uppercase"
                             >
                                 Date
                             </p>
@@ -267,7 +285,7 @@ function triggerPrint() {
 
                         <div class="flex flex-col items-center">
                             <div
-                                class="h-[25mm] w-[25mm] border border-slate-300 bg-white p-0.5"
+                                class="h-[27mm] w-[27mm] bg-white"
                                 v-html="doc.qr_svg"
                             />
                             <p
@@ -280,14 +298,14 @@ function triggerPrint() {
                         <div class="w-60 pt-8 text-center">
                             <div class="h-6 border-b border-slate-800" />
                             <p
-                                class="mt-1 text-[12px] font-bold tracking-wider text-slate-800 uppercase"
+                                class="mt-1 text-[11px] font-bold tracking-wider text-slate-800 uppercase"
                             >
                                 Provost's Signature
                             </p>
                             <p
-                                class="mt-1 text-[10px] font-semibold text-slate-700 italic"
+                                class="mt-0.5 text-[10px] font-semibold text-slate-700 italic"
                             >
-                                Any alteration renders it invalid
+                                Any alteration renders this document invalid
                             </p>
                         </div>
                     </div>

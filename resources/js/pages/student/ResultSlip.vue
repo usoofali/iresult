@@ -79,6 +79,24 @@ const nonPaperComponents = computed(() =>
     props.slip.components.filter((c) => c.component_type !== 'paper'),
 );
 
+const attemptOrdinal = computed(() => {
+    const num = props.slip.attempt.attempt_number;
+    const mod100 = num % 100;
+    if (mod100 >= 11 && mod100 <= 13) {
+        return `${num}th Attempt`;
+    }
+    const suffix =
+        num % 10 === 1
+            ? 'st'
+            : num % 10 === 2
+              ? 'nd'
+              : num % 10 === 3
+                ? 'rd'
+                : 'th';
+
+    return `${num}${suffix} Attempt`;
+});
+
 const bannerStyle = computed(() => {
     if (props.slip.attempt.is_passed) {
         return 'border-emerald-300 bg-emerald-50 text-emerald-900';
@@ -113,7 +131,7 @@ function printSlip() {
     <div
         class="min-h-screen bg-slate-100 px-3 py-6 text-slate-900 sm:px-6 print:bg-white print:p-0"
     >
-        <Head :title="`Result Slip — ${slip.student.exam_number}`" />
+        <Head :title="`Result Notification — ${slip.student.exam_number}`" />
 
         <div
             class="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none"
@@ -131,15 +149,17 @@ function printSlip() {
 
                 <div class="flex-1 text-center">
                     <h1
-                        class="text-lg font-bold tracking-tight uppercase sm:text-xl"
+                        class="font-display text-lg font-extrabold tracking-wide uppercase sm:text-xl"
                         :style="{ color: slip.regulatory_body.primary_color }"
                     >
                         {{ institution.institution_name }}
                     </h1>
-                    <p class="text-xs text-slate-600">
+                    <p class="mt-0.5 text-xs text-slate-600">
                         {{ institution.address }}
                     </p>
-                    <p class="mt-1 text-xs font-bold text-slate-800">
+                    <p
+                        class="mt-1 text-xs font-bold tracking-wide text-slate-800 uppercase"
+                    >
                         {{ slip.program.department_name }}
                     </p>
                 </div>
@@ -154,18 +174,19 @@ function printSlip() {
 
             <div class="my-5 text-center">
                 <h2
-                    class="text-base font-bold tracking-wider text-slate-900 uppercase sm:text-lg"
+                    class="font-display text-base font-bold tracking-wider text-slate-900 uppercase sm:text-lg"
                 >
                     Online Result Notification Slip
                 </h2>
-                <p class="mt-0.5 text-xs font-semibold text-slate-600">
+                <p class="mt-1 text-xs font-semibold text-slate-600">
                     {{ slip.regulatory_body.name }} ({{
                         slip.regulatory_body.short_name
                     }}) — {{ slip.exam_diet.title }}
                 </p>
                 <p class="mt-1 text-[11px] text-slate-500 italic">
-                    For personal reference only. Official Statement of Result
-                    &amp; Testimonial are issued by Exam Management.
+                    Issued for candidate reference only. Official Statements of
+                    Result and Testimonials are issued exclusively by
+                    Examination Management.
                 </p>
             </div>
 
@@ -179,7 +200,9 @@ function printSlip() {
                         Congratulations, {{ slip.student.full_name }}!
                     </p>
                     <p class="mt-0.5 text-xs">
-                        You passed the {{ slip.program.name }} examination with
+                        You have successfully passed the
+                        {{ slip.program.name }} examination with an overall
+                        grade of
                         <strong>{{ slip.attempt.overall_status }}</strong>.
                     </p>
                 </template>
@@ -188,18 +211,20 @@ function printSlip() {
                         <strong
                             >Notice ({{ slip.attempt.overall_status }}):</strong
                         >
-                        Outstanding item(s):
+                        Outstanding requirement(s):
                         <strong>{{
                             slip.attempt.referred_or_carryover_items
                         }}</strong
-                        >. Please consult your Head of Department.
+                        >. Please consult your Head of Department for further
+                        guidance.
                     </p>
                 </template>
                 <template v-else>
                     <p>
-                        <strong>Notice:</strong> Result Status is
+                        <strong>Notice:</strong> Your overall result status is
                         <strong>{{ slip.attempt.overall_status }}</strong>.
-                        Please consult your Head of Department.
+                        Please consult your Head of Department for further
+                        guidance.
                     </p>
                 </template>
             </div>
@@ -208,7 +233,7 @@ function printSlip() {
             <div
                 class="mb-5 flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center"
             >
-                <div class="grid flex-1 gap-2 text-xs sm:grid-cols-2">
+                <div class="grid flex-1 gap-2.5 text-xs sm:grid-cols-2">
                     <div>
                         <span class="font-semibold text-slate-500"
                             >Candidate Name:</span
@@ -219,7 +244,7 @@ function printSlip() {
                     </div>
                     <div>
                         <span class="font-semibold text-slate-500"
-                            >Exam / Index Number:</span
+                            >Examination / Index Number:</span
                         >
                         <span class="ml-1.5 font-bold text-slate-900">{{
                             slip.student.exam_number
@@ -245,7 +270,7 @@ function printSlip() {
                     </div>
                     <div>
                         <span class="font-semibold text-slate-500"
-                            >Exam Period:</span
+                            >Examination Diet:</span
                         >
                         <span class="ml-1.5 font-bold text-slate-900">
                             {{
@@ -261,10 +286,10 @@ function printSlip() {
                         "
                     >
                         <span class="font-semibold text-slate-500"
-                            >No. of Attempt:</span
+                            >Attempt:</span
                         >
                         <span class="ml-1.5 font-bold text-slate-900">{{
-                            slip.attempt.attempt_number
+                            attemptOrdinal
                         }}</span>
                     </div>
                 </div>
@@ -300,7 +325,7 @@ function printSlip() {
                             <th
                                 class="border border-slate-300 px-3 py-2 text-center"
                             >
-                                Weight %
+                                Weight (%)
                             </th>
                             <th
                                 class="border border-slate-300 px-3 py-2 text-center"
@@ -346,7 +371,7 @@ function printSlip() {
                             class="bg-slate-50 font-semibold"
                         >
                             <td class="border border-slate-300 px-3 py-2">
-                                Sub Total (Theory Papers)
+                                Sub-Total (Theory Papers)
                             </td>
                             <td
                                 class="border border-slate-300 px-3 py-2 text-center"
@@ -405,7 +430,7 @@ function printSlip() {
                             class="bg-slate-100 font-bold"
                         >
                             <td class="border border-slate-300 px-3 py-2">
-                                TOTAL FINAL PERCENTAGE
+                                Total Final Percentage
                             </td>
                             <td
                                 class="border border-slate-300 px-3 py-2 text-center"
@@ -461,7 +486,7 @@ function printSlip() {
                             <th
                                 class="border border-slate-300 px-3 py-2 text-center"
                             >
-                                Unit
+                                Credit Unit
                             </th>
                             <th
                                 class="border border-slate-300 px-3 py-2 text-center"
@@ -584,7 +609,7 @@ function printSlip() {
                 </div>
                 <div>
                     <p class="font-semibold text-slate-500">
-                        Refer / Carry Over / Resit
+                        Outstanding Requirement(s)
                     </p>
                     <p class="mt-1 font-bold text-slate-900">
                         {{ slip.attempt.referred_or_carryover_items ?? 'None' }}

@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\DocumentType;
 use App\Http\Controllers\Controller;
 use App\Models\ExamDiet;
+use App\Models\IssuedDocument;
 use App\Models\Program;
 use App\Models\RegulatoryBody;
 use App\Models\StudentExamAttempt;
 use App\Services\OfficialDocumentService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -136,7 +140,7 @@ class OfficialDocumentController extends Controller
         ]);
     }
 
-    public function printBatch(Request $request, OfficialDocumentService $service): Response
+    public function printBatch(Request $request, OfficialDocumentService $service): RedirectResponse
     {
         $validated = $request->validate([
             'attempt_ids' => ['required', 'array', 'min:1', 'max:200'],
@@ -165,6 +169,57 @@ class OfficialDocumentController extends Controller
         } catch (AuthorizationException $exception) {
             abort(403, $exception->getMessage());
         }
+
+        $batchToken = (string) Str::uuid();
+        $documentIds = array_map(
+            static fn (array $doc): int => (int) $doc['id'],
+            $documents,
+        );
+
+        Cache::put(
+            "official_print_batch:{$user->id}:{$batchToken}",
+            [
+                'document_type' => $documentType->value,
+                'document_ids' => $documentIds,
+            ],
+            now()->addHours(2),
+        );
+
+        return redirect()->route('admin.documents.print.show', ['batch' => $batchToken]);
+    }
+
+    public function showBatch(Request $request, OfficialDocumentService $service): Response|RedirectResponse
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $batchToken = $request->string('batch')->trim()->toString();
+        if ($batchToken === '') {
+            return redirect()->route('admin.documents.index');
+        }
+
+        /** @var array{document_type: string, document_ids: list<int>}|null $payload */
+        $payload = Cache::get("official_print_batch:{$user->id}:{$batchToken}");
+        if ($payload === null || $payload['document_ids'] === []) {
+            return redirect()->route('admin.documents.index');
+        }
+
+        $documentType = DocumentType::from($payload['document_type']);
+        $issuedDocs = IssuedDocument::query()
+            ->whereIn('id', $payload['document_ids'])
+            ->orderBy('id')
+            ->get();
+
+        if ($issuedDocs->isEmpty()) {
+            return redirect()->route('admin.documents.index');
+        }
+
+        $documents = $issuedDocs
+            ->map(static fn (IssuedDocument $doc): array => $service->formatPrintableDocument($doc))
+            ->values()
+            ->all();
 
         $page = $documentType === DocumentType::Statement
             ? 'admin/PrintStatements'

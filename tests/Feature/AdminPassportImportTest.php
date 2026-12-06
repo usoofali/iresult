@@ -5,6 +5,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
@@ -73,4 +74,102 @@ test('admin can bulk upload passport zip matching normalized filenames and manif
     expect($info[1])->toBeLessThanOrEqual(400);
 
     @unlink($zipPath);
+});
+
+test('admin can upload passport zip in chunks and assemble before importing', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+
+    $admin = User::factory()->admin()->create();
+    $student = Student::factory()->create([
+        'exam_number' => 'B/130/074/24',
+        'full_name' => 'RAHAMA MUSTAPHA',
+    ]);
+
+    $zipPath = tempnam(sys_get_temp_dir(), 'chunked_passports_');
+    $zip = new ZipArchive;
+    $zip->open($zipPath, ZipArchive::OVERWRITE);
+    $zip->addFromString('B_130_074_24.png', makePngBinary(500, 500));
+    $zip->close();
+
+    $binary = (string) file_get_contents($zipPath);
+    @unlink($zipPath);
+
+    $totalSize = strlen($binary);
+    $midpoint = (int) floor($totalSize / 2);
+    $parts = [
+        substr($binary, 0, $midpoint),
+        substr($binary, $midpoint),
+    ];
+
+    $uploadId = (string) Str::uuid();
+
+    foreach ($parts as $index => $partBinary) {
+        $chunkFile = UploadedFile::fake()->createWithContent("passports.zip.part{$index}", $partBinary);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.passport-imports.chunks'), [
+                'upload_id' => $uploadId,
+                'chunk_index' => $index,
+                'total_chunks' => count($parts),
+                'total_size' => $totalSize,
+                'filename' => 'passports.zip',
+                'chunk' => $chunkFile,
+            ])
+            ->assertOk()
+            ->assertJson([
+                'received_chunks' => $index + 1,
+                'total_chunks' => count($parts),
+            ]);
+    }
+
+    $this->actingAs($admin)
+        ->post(route('admin.passport-imports.store'), [
+            'upload_id' => $uploadId,
+        ])
+        ->assertRedirect(route('admin.passport-imports.index'))
+        ->assertSessionHas('success');
+
+    $student->refresh();
+    expect($student->passport_path)->toBe('passports/B13007424.jpg');
+    Storage::disk('public')->assertExists('passports/B13007424.jpg');
+    expect(Storage::disk('local')->exists("passport-import-chunks/{$admin->id}/{$uploadId}"))->toBeFalse();
+});
+
+test('chunked passport upload rejects mismatched sequence or incomplete finalization', function (): void {
+    Storage::fake('local');
+
+    $admin = User::factory()->admin()->create();
+    $uploadId = (string) Str::uuid();
+    $chunkFile = UploadedFile::fake()->createWithContent('chunk.part', 'PK-partial');
+
+    $this->actingAs($admin)
+        ->postJson(route('admin.passport-imports.chunks'), [
+            'upload_id' => $uploadId,
+            'chunk_index' => 1,
+            'total_chunks' => 2,
+            'total_size' => 20,
+            'filename' => 'passports.zip',
+            'chunk' => $chunkFile,
+        ])
+        ->assertStatus(422);
+
+    $this->actingAs($admin)
+        ->postJson(route('admin.passport-imports.chunks'), [
+            'upload_id' => $uploadId,
+            'chunk_index' => 0,
+            'total_chunks' => 2,
+            'total_size' => 1024,
+            'filename' => 'passports.zip',
+            'chunk' => $chunkFile,
+        ])
+        ->assertOk();
+
+    $this->actingAs($admin)
+        ->from(route('admin.passport-imports.index'))
+        ->post(route('admin.passport-imports.store'), [
+            'upload_id' => $uploadId,
+        ])
+        ->assertRedirect(route('admin.passport-imports.index'))
+        ->assertSessionHasErrors('archive');
 });
