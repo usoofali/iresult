@@ -192,7 +192,7 @@ function submitLookup() {
                                     ? 'Official Statement of Result'
                                     : document.document_type ===
                                         'school_qualifying'
-                                      ? 'School Qualifying Examinations'
+                                      ? 'School Qualifying Examinations Result'
                                       : 'Official School Testimonial'
                             }}
                             • Token:

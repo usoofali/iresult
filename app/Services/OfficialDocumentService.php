@@ -376,7 +376,7 @@ class OfficialDocumentService
                 'cadre_code' => $program !== null ? $program->cadre_code : '',
             ],
             'qualifying' => [
-                'exam_title' => 'School Qualifying Examinations',
+                'exam_title' => 'School Qualifying Examinations Result',
                 'graduation_session' => $qualifyingResult->graduation_session,
                 'cgpa' => number_format((float) $qualifyingResult->cgpa, 2),
                 'scale_max' => $gradingSystem !== null ? number_format((float) $gradingSystem->scale_max, 2) : '4.00',
