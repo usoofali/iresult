@@ -208,3 +208,44 @@ test('public qr verification endpoint verifies authentic documents without login
     $invalidResponse->assertOk();
     $invalidResponse->assertSee('Invalid or Unrecognized Verification Token');
 });
+
+test('official documents index filters candidates by selected exam diet and passes diet metadata', function (): void {
+    $admin = User::factory()->admin()->create();
+    $dietOne = ExamDiet::factory()->create([
+        'title' => 'May/June 2026 Regular',
+        'exam_year' => 2026,
+    ]);
+    $dietTwo = ExamDiet::factory()->create([
+        'regulatory_body_id' => $dietOne->regulatory_body_id,
+        'title' => 'October 2026 Resit',
+        'exam_year' => 2026,
+        'exam_type' => 'resit',
+    ]);
+
+    $attemptOne = StudentExamAttempt::factory()->create([
+        'exam_diet_id' => $dietOne->id,
+        'is_passed' => true,
+        'overall_status' => 'PASS',
+    ]);
+    StudentExamAttempt::factory()->create([
+        'exam_diet_id' => $dietTwo->id,
+        'is_passed' => true,
+        'overall_status' => 'PASS',
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->get(route('admin.documents.index', [
+            'exam_diet_id' => $dietOne->id,
+        ]));
+
+    $response->assertOk();
+
+    /** @var array<string, mixed> $pageProps */
+    $pageProps = $response->inertiaProps();
+    expect($pageProps['filters']['exam_diet_id'])->toBe($dietOne->id);
+    expect($pageProps['attempts']['data'])->toHaveCount(1);
+    expect($pageProps['attempts']['data'][0]['id'])->toBe($attemptOne->id);
+    expect($pageProps['attempts']['data'][0]['exam_diet_title'])->toBe('May/June 2026 Regular');
+    expect($pageProps['diets'])->toHaveCount(2);
+    expect($pageProps['diets'][0])->toHaveKeys(['id', 'title', 'exam_year', 'exam_type', 'regulatory_body']);
+});

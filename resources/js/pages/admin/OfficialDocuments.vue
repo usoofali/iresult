@@ -18,6 +18,7 @@ type AttemptRow = {
     program_name: string | null;
     exam_diet_title: string | null;
     exam_year: number | null;
+    exam_type: string | null;
     attempt_number: number;
     overall_status: string;
     is_passed: boolean;
@@ -41,8 +42,11 @@ const props = defineProps<{
     diets: {
         id: number;
         regulatory_body_id: number;
+        program_id: number | null;
         title: string;
         exam_year: number;
+        exam_type: string;
+        regulatory_body?: { id: number; code: string } | null;
     }[];
     filters: {
         regulatory_body_id: number | null;
@@ -64,6 +68,57 @@ const filterState = ref({
 
 const issuedDate = ref(new Date().toISOString().slice(0, 10));
 const selectedAttemptIds = ref<number[]>([]);
+
+const filteredPrograms = computed(() => {
+    const bodyId = Number(filterState.value.regulatory_body_id || 0);
+    if (bodyId <= 0) {
+        return props.programs;
+    }
+
+    return props.programs.filter((p) => p.regulatory_body_id === bodyId);
+});
+
+const filteredDiets = computed(() => {
+    const bodyId = Number(filterState.value.regulatory_body_id || 0);
+    const programId = Number(filterState.value.program_id || 0);
+
+    return props.diets.filter((d) => {
+        if (bodyId > 0 && d.regulatory_body_id !== bodyId) {
+            return false;
+        }
+        if (
+            programId > 0 &&
+            d.program_id !== null &&
+            d.program_id !== programId
+        ) {
+            return false;
+        }
+
+        return true;
+    });
+});
+
+function onBodyFilterChange() {
+    const programId = Number(filterState.value.program_id || 0);
+    if (
+        programId > 0 &&
+        !filteredPrograms.value.some((p) => p.id === programId)
+    ) {
+        filterState.value.program_id = '';
+    }
+
+    const dietId = Number(filterState.value.exam_diet_id || 0);
+    if (dietId > 0 && !filteredDiets.value.some((d) => d.id === dietId)) {
+        filterState.value.exam_diet_id = '';
+    }
+}
+
+function onProgramFilterChange() {
+    const dietId = Number(filterState.value.exam_diet_id || 0);
+    if (dietId > 0 && !filteredDiets.value.some((d) => d.id === dietId)) {
+        filterState.value.exam_diet_id = '';
+    }
+}
 
 const eligibleVisibleIds = computed(() =>
     props.attempts.data.filter((a) => a.is_passed).map((a) => a.id),
@@ -125,7 +180,7 @@ function submitBatch(documentType: 'statement' | 'testimonial') {
             class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
         >
             <form
-                class="grid gap-3 sm:grid-cols-5"
+                class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"
                 @submit.prevent="applyFilters"
             >
                 <input
@@ -137,6 +192,7 @@ function submitBatch(documentType: 'statement' | 'testimonial') {
                 <select
                     v-model="filterState.regulatory_body_id"
                     class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    @change="onBodyFilterChange"
                 >
                     <option value="">All Bodies</option>
                     <option
@@ -150,14 +206,34 @@ function submitBatch(documentType: 'statement' | 'testimonial') {
                 <select
                     v-model="filterState.program_id"
                     class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    @change="onProgramFilterChange"
                 >
                     <option value="">All Programmes</option>
                     <option
-                        v-for="prog in programs"
+                        v-for="prog in filteredPrograms"
                         :key="prog.id"
                         :value="prog.id"
                     >
                         {{ prog.cadre_code }} — {{ prog.name }}
+                    </option>
+                </select>
+                <select
+                    v-model="filterState.exam_diet_id"
+                    class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                >
+                    <option value="">All Exam Diets</option>
+                    <option
+                        v-for="diet in filteredDiets"
+                        :key="diet.id"
+                        :value="diet.id"
+                    >
+                        {{
+                            diet.regulatory_body?.code
+                                ? `${diet.regulatory_body.code} `
+                                : ''
+                        }}{{ diet.exam_year }} — {{ diet.title }} ({{
+                            diet.exam_type === 'resit' ? 'Resit' : 'Regular'
+                        }})
                     </option>
                 </select>
                 <select
@@ -238,6 +314,7 @@ function submitBatch(documentType: 'statement' | 'testimonial') {
                             <th class="py-2 pr-3">Exam Number</th>
                             <th class="py-2 pr-3">Candidate Name</th>
                             <th class="py-2 pr-3">Body / Cadre</th>
+                            <th class="py-2 pr-3">Exam Diet</th>
                             <th class="py-2 pr-3">Status</th>
                             <th class="py-2 pr-3">Passport</th>
                             <th class="py-2 pr-3">Prints</th>
@@ -265,6 +342,21 @@ function submitBatch(documentType: 'statement' | 'testimonial') {
                             <td class="py-2 pr-3">{{ row.full_name }}</td>
                             <td class="py-2 pr-3">
                                 {{ row.body_code }} / {{ row.cadre_code }}
+                            </td>
+                            <td
+                                class="py-2 pr-3 text-slate-600 dark:text-slate-300"
+                            >
+                                <span>{{ row.exam_diet_title ?? '—' }}</span>
+                                <span
+                                    v-if="row.exam_type"
+                                    class="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 uppercase dark:bg-slate-800 dark:text-slate-300"
+                                >
+                                    {{
+                                        row.exam_type === 'resit'
+                                            ? 'Resit'
+                                            : 'Regular'
+                                    }}
+                                </span>
                             </td>
                             <td class="py-2 pr-3">
                                 <span

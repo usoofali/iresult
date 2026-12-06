@@ -33,7 +33,11 @@ class OfficialDocumentController extends Controller
 
         $bodies = RegulatoryBody::query()->orderBy('code')->get(['id', 'code', 'name']);
         $programs = Program::query()->orderBy('name')->get(['id', 'regulatory_body_id', 'name', 'cadre_code']);
-        $diets = ExamDiet::query()->orderByDesc('exam_year')->orderBy('title')->get(['id', 'regulatory_body_id', 'program_id', 'title', 'exam_year', 'exam_type']);
+        $diets = ExamDiet::query()
+            ->with('regulatoryBody:id,code')
+            ->orderByDesc('exam_year')
+            ->orderBy('title')
+            ->get(['id', 'regulatory_body_id', 'program_id', 'title', 'exam_year', 'exam_type']);
 
         $attemptsQuery = StudentExamAttempt::query()
             ->with([
@@ -79,6 +83,7 @@ class OfficialDocumentController extends Controller
                     'program_name' => $attempt->student?->program?->name,
                     'exam_diet_title' => $attempt->examDiet?->title,
                     'exam_year' => $attempt->examDiet?->exam_year,
+                    'exam_type' => $attempt->examDiet?->exam_type->value,
                     'attempt_number' => $attempt->attempt_number,
                     'overall_status' => $attempt->overall_status,
                     'is_passed' => $attempt->is_passed,
