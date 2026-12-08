@@ -7,8 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ExamDiet;
 use App\Models\IssuedDocument;
 use App\Models\Program;
-use App\Models\QualifyingResult;
 use App\Models\RegulatoryBody;
+use App\Models\Student;
 use App\Models\StudentExamAttempt;
 use App\Models\User;
 use App\Services\OfficialDocumentService;
@@ -101,55 +101,84 @@ class OfficialDocumentController extends Controller
             },
         );
 
-        $qualifyingSessions = QualifyingResult::query()
+        $qualifyingSessions = Student::query()
+            ->whereNotNull('graduation_session')
+            ->where('graduation_session', '!=', '')
             ->select('graduation_session')
             ->distinct()
             ->orderByDesc('graduation_session')
             ->pluck('graduation_session');
 
-        $qualifyingResults = QualifyingResult::query()
+        $qualifyingResults = Student::query()
             ->with([
-                'student:id,exam_number,matric_number,full_name,passport_path',
-                'program:id,regulatory_body_id,name,cadre_code',
+                'program:id,regulatory_body_id,grading_system_id,name,cadre_code',
                 'program.regulatoryBody:id,code',
-                'gradingSystem:id,name,scale_max',
-                'issuedDocuments:id,qualifying_result_id,document_type,printed_count',
+                'program.gradingSystem:id,name,scale_max',
+                'program.gradingSystem.bands',
+                'issuedDocuments' => function ($query): void {
+                    $query->where('document_type', DocumentType::SchoolQualifying->value)
+                        ->select(['id', 'student_id', 'document_type', 'printed_count']);
+                },
             ])
-            ->when($eligibility === 'passed', fn (Builder $q): Builder => $q->where('is_passed', true))
-            ->when($eligibility === 'blocked', fn (Builder $q): Builder => $q->where('is_passed', false))
+            ->when($eligibility === 'passed', function (Builder $q): void {
+                $q->whereNotNull('matric_number')
+                    ->where('matric_number', '!=', '')
+                    ->whereNotNull('graduation_session')
+                    ->where('graduation_session', '!=', '')
+                    ->whereNotNull('cgpa')
+                    ->whereHas('program.gradingSystem.bands', function (Builder $bandQ): void {
+                        $bandQ->where('is_passing', true)
+                            ->whereRaw('students.cgpa >= grading_bands.min_cgpa AND students.cgpa <= grading_bands.max_cgpa');
+                    });
+            })
+            ->when($eligibility === 'blocked', function (Builder $q): void {
+                $q->where(function (Builder $inner): void {
+                    $inner->whereNull('matric_number')
+                        ->orWhere('matric_number', '')
+                        ->orWhereNull('graduation_session')
+                        ->orWhere('graduation_session', '')
+                        ->orWhereNull('cgpa')
+                        ->orWhereDoesntHave('program.gradingSystem.bands', function (Builder $bandQ): void {
+                            $bandQ->where('is_passing', true)
+                                ->whereRaw('students.cgpa >= grading_bands.min_cgpa AND students.cgpa <= grading_bands.max_cgpa');
+                        });
+                });
+            })
             ->when($programId > 0, fn (Builder $q): Builder => $q->where('program_id', $programId))
             ->when($qualifyingSession !== '', fn (Builder $q): Builder => $q->where('graduation_session', $qualifyingSession))
             ->when($search !== '', function (Builder $q) use ($search): void {
                 $q->where(function (Builder $inner) use ($search): void {
                     $inner->where('matric_number', 'like', "%{$search}%")
-                        ->orWhereHas('student', function (Builder $studentQ) use ($search): void {
-                            $studentQ->where('full_name', 'like', "%{$search}%")
-                                ->orWhere('exam_number', 'like', "%{$search}%");
-                        });
+                        ->orWhere('exam_number', 'like', "%{$search}%")
+                        ->orWhere('full_name', 'like', "%{$search}%");
                 });
             })
-            ->orderByDesc('is_passed')
+            ->orderByRaw('cgpa IS NULL')
             ->orderByDesc('graduation_session')
-            ->orderBy('matric_number')
+            ->orderBy('full_name')
             ->paginate(30, ['*'], 'qualifying_page')
             ->withQueryString()
-            ->through(static function (QualifyingResult $row): array {
-                $issued = $row->issuedDocuments->firstWhere('document_type', DocumentType::SchoolQualifying);
+            ->through(static function (Student $student): array {
+                $issued = $student->issuedDocuments->firstWhere('document_type', DocumentType::SchoolQualifying);
+                $gradingSystem = $student->resolveGradingSystem();
+                $band = $student->qualifyingBand();
+                $ineligibleReason = $student->qualifyingIneligibilityReason();
 
                 return [
-                    'id' => $row->id,
-                    'matric_number' => $row->matric_number,
-                    'exam_number' => $row->student?->exam_number,
-                    'full_name' => $row->student?->full_name,
-                    'has_passport' => $row->student?->passport_path !== null,
-                    'body_code' => $row->program?->regulatoryBody?->code,
-                    'cadre_code' => $row->program?->cadre_code,
-                    'program_name' => $row->program?->name,
-                    'graduation_session' => $row->graduation_session,
-                    'cgpa' => (float) $row->cgpa,
-                    'scale_max' => $row->gradingSystem !== null ? (float) $row->gradingSystem->scale_max : 4.0,
-                    'classification' => $row->classification,
-                    'is_passed' => $row->is_passed,
+                    'id' => $student->id,
+                    'matric_number' => $student->matric_number,
+                    'exam_number' => $student->exam_number,
+                    'full_name' => $student->full_name,
+                    'has_passport' => $student->passport_path !== null,
+                    'body_code' => $student->program?->regulatoryBody?->code,
+                    'cadre_code' => $student->program?->cadre_code,
+                    'program_name' => $student->program?->name,
+                    'graduation_session' => $student->graduation_session,
+                    'cgpa' => $student->cgpa !== null ? (float) $student->cgpa : null,
+                    'scale_max' => $gradingSystem !== null ? (float) $gradingSystem->scale_max : null,
+                    'classification' => $band?->classification,
+                    'is_passed' => $ineligibleReason === null,
+                    'ineligible_reason' => $ineligibleReason,
                     'printed_count' => $issued !== null ? $issued->printed_count : 0,
                 ];
             });
@@ -213,7 +242,7 @@ class OfficialDocumentController extends Controller
 
     public function printQualifyingSingle(
         Request $request,
-        QualifyingResult $qualifyingResult,
+        Student $student,
         OfficialDocumentService $service,
     ): Response {
         $user = $request->user();
@@ -222,8 +251,8 @@ class OfficialDocumentController extends Controller
         }
 
         try {
-            $documents = $service->issueQualifyingBatch(
-                [$qualifyingResult->id],
+            $documents = $service->issueQualifyingBatchForStudents(
+                [$student->id],
                 $user,
                 $request->string('issued_date')->trim()->toString() ?: null,
             );
@@ -275,8 +304,8 @@ class OfficialDocumentController extends Controller
     public function printQualifyingBatch(Request $request, OfficialDocumentService $service): RedirectResponse
     {
         $validated = $request->validate([
-            'qualifying_result_ids' => ['required', 'array', 'min:1', 'max:200'],
-            'qualifying_result_ids.*' => ['required', 'integer', 'exists:qualifying_results,id'],
+            'student_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'student_ids.*' => ['required', 'integer', 'exists:students,id'],
             'issued_date' => ['nullable', 'date'],
         ]);
 
@@ -285,12 +314,12 @@ class OfficialDocumentController extends Controller
             abort(403);
         }
 
-        /** @var list<int> $qualifyingIds */
-        $qualifyingIds = array_values(array_map('intval', $validated['qualifying_result_ids']));
+        /** @var list<int> $studentIds */
+        $studentIds = array_values(array_map('intval', $validated['student_ids']));
 
         try {
-            $documents = $service->issueQualifyingBatch(
-                $qualifyingIds,
+            $documents = $service->issueQualifyingBatchForStudents(
+                $studentIds,
                 $user,
                 isset($validated['issued_date']) ? (string) $validated['issued_date'] : null,
             );

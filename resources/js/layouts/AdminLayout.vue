@@ -8,7 +8,6 @@ import { index as documentsIndex } from '@/routes/admin/documents';
 import { index as examDietsIndex } from '@/routes/admin/exam-diets';
 import { index as passportImportsIndex } from '@/routes/admin/passport-imports';
 import { index as pinsIndex } from '@/routes/admin/pins';
-import { index as qualifyingResultsIndex } from '@/routes/admin/qualifying-results';
 import { index as resultImportsIndex } from '@/routes/admin/result-imports';
 import { edit as settingsEdit } from '@/routes/admin/settings';
 import { index as studentsIndex } from '@/routes/admin/students';
@@ -52,11 +51,6 @@ const navItems = computed(() => {
             label: 'Result Imports',
             href: resultImportsIndex.url(),
             active: page.url.startsWith('/admin/result-imports'),
-        },
-        {
-            label: 'Qualifying Exam',
-            href: qualifyingResultsIndex.url(),
-            active: page.url.startsWith('/admin/qualifying-results'),
         },
         {
             label: 'Passport ZIP',

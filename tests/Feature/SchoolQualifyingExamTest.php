@@ -4,7 +4,6 @@ use App\Enums\DocumentType;
 use App\Models\GradingSystem;
 use App\Models\IssuedDocument;
 use App\Models\Program;
-use App\Models\QualifyingResult;
 use App\Models\Student;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
-test('admin can create, update, validate, and assign grading systems to programmes', function (): void {
+test('admin can create, validate, assign, and guard deletion of grading systems on programmes', function (): void {
     $admin = User::factory()->admin()->create();
     $program = Program::factory()->create();
 
@@ -60,9 +59,14 @@ test('admin can create, update, validate, and assign grading systems to programm
         ->assertSessionHas('success');
 
     expect($program->fresh()?->grading_system_id)->toBe($system->id);
+
+    // Cannot delete grading system while assigned to a programme
+    $this->actingAs($admin)
+        ->delete(route('admin.grading-systems.destroy', $system))
+        ->assertSessionHasErrors('grading_system');
 });
 
-test('admin can import qualifying cgpa csv, classify candidates, and match passports by matric number', function (): void {
+test('admin can edit student cgpa and bulk import student cgpa csv resolved via programme grading system', function (): void {
     Storage::fake('public');
 
     $admin = User::factory()->admin()->create();
@@ -76,47 +80,85 @@ test('admin can import qualifying cgpa csv, classify candidates, and match passp
         'passport_path' => 'passports/B13007424.jpg',
     ]);
 
+    // Manual update rejects CGPA exceeding programme grading system scale
+    $this->actingAs($admin)
+        ->put(route('admin.students.update', $existingStudent), [
+            'full_name' => 'RAHAMA MUSTAPHA',
+            'matric_number' => 'CSHT/CHEW/23/001',
+            'graduation_session' => '2025/2026',
+            'cgpa' => 4.75,
+            'academic_record' => 'Good',
+            'conduct' => 'Good',
+            'testimonial_comment' => 'Satisfactory',
+        ])
+        ->assertSessionHasErrors('cgpa');
+
+    // Manual update succeeds with valid CGPA
+    $this->actingAs($admin)
+        ->put(route('admin.students.update', $existingStudent), [
+            'full_name' => 'RAHAMA MUSTAPHA',
+            'matric_number' => 'CSHT/CHEW/23/001',
+            'graduation_session' => '2025/2026',
+            'cgpa' => 3.72,
+            'academic_record' => 'Good',
+            'conduct' => 'Good',
+            'testimonial_comment' => 'Satisfactory',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $existingStudent->refresh();
+    expect((float) $existingStudent->cgpa)->toBe(3.72);
+    expect($existingStudent->matric_number)->toBe('CSHT/CHEW/23/001');
+    expect($existingStudent->graduation_session)->toBe('2025/2026');
+    expect($existingStudent->qualifyingBand()?->classification)->toBe('Distinction');
+
+    // Bulk CSV import directly updates/creates students
     $csvContent = implode("\n", [
         'Matric Number,Full Name,CGPA,Graduation Session,Exam Number',
-        'CSHT/CHEW/23/001,RAHAMA MUSTAPHA,3.72,2025/2026,B/130/074/24',
+        'CSHT/CHEW/23/001,RAHAMA MUSTAPHA,3.80,2025/2026,B/130/074/24',
         'CSHT/CHEW/23/002,IBRAHIM SANI,3.20,2025/2026,',
         'CSHT/CHEW/23/003,MUSA DAUDA,1.50,2025/2026,',
     ]);
 
-    $csvFile = UploadedFile::fake()->createWithContent('qualifying.csv', $csvContent);
+    $csvFile = UploadedFile::fake()->createWithContent('students-cgpa.csv', $csvContent);
 
     $this->actingAs($admin)
-        ->post(route('admin.qualifying-results.preview'), [
+        ->post(route('admin.students.cgpa.preview'), [
             'program_id' => $program->id,
             'file' => $csvFile,
         ])
-        ->assertRedirect(route('admin.qualifying-results.index'))
-        ->assertSessionHas('qualifying_import_preview');
+        ->assertRedirect(route('admin.students.index'))
+        ->assertSessionHas('student_cgpa_import_preview');
 
-    $preview = session('qualifying_import_preview');
+    $preview = session('student_cgpa_import_preview');
     expect($preview['total_rows'])->toBe(3);
     expect($preview['passed_count'])->toBe(2);
     expect($preview['failed_count'])->toBe(1);
 
     $this->actingAs($admin)
-        ->post(route('admin.qualifying-results.commit'), [
+        ->post(route('admin.students.cgpa.commit'), [
             'token' => $preview['token'],
         ])
-        ->assertRedirect(route('admin.qualifying-results.index'))
+        ->assertRedirect(route('admin.students.index'))
         ->assertSessionHas('success');
 
-    $rahama = QualifyingResult::query()->where('matric_number', 'CSHT/CHEW/23/001')->firstOrFail();
-    $ibrahim = QualifyingResult::query()->where('matric_number', 'CSHT/CHEW/23/002')->firstOrFail();
-    $musa = QualifyingResult::query()->where('matric_number', 'CSHT/CHEW/23/003')->firstOrFail();
+    $rahama = Student::query()->where('matric_number', 'CSHT/CHEW/23/001')->firstOrFail();
+    $ibrahim = Student::query()->where('matric_number', 'CSHT/CHEW/23/002')->firstOrFail();
+    $musa = Student::query()->where('matric_number', 'CSHT/CHEW/23/003')->firstOrFail();
 
-    expect($rahama->student_id)->toBe($existingStudent->id);
-    expect($rahama->classification)->toBe('Distinction');
-    expect($rahama->is_passed)->toBeTrue();
-    expect($ibrahim->classification)->toBe('Upper Credit');
-    expect($musa->classification)->toBe('Fail');
-    expect($musa->is_passed)->toBeFalse();
+    expect($rahama->id)->toBe($existingStudent->id);
+    expect((float) $rahama->cgpa)->toBe(3.80);
+    expect($rahama->qualifyingBand()?->classification)->toBe('Distinction');
+    expect($rahama->isEligibleForSchoolQualifying())->toBeTrue();
 
-    // Passport ZIP matches matric_number automatically
+    expect($ibrahim->qualifyingBand()?->classification)->toBe('Upper Credit');
+    expect($ibrahim->isEligibleForSchoolQualifying())->toBeTrue();
+
+    expect($musa->qualifyingBand()?->classification)->toBe('Fail');
+    expect($musa->isEligibleForSchoolQualifying())->toBeFalse();
+
+    // Passport ZIP still matches matric_number automatically
     $png = (function (): string {
         $img = imagecreatetruecolor(200, 200);
         ob_start();
@@ -140,10 +182,10 @@ test('admin can import qualifying cgpa csv, classify candidates, and match passp
         ->assertRedirect(route('admin.passport-imports.index'));
 
     @unlink($zipPath);
-    expect($ibrahim->student->fresh()?->passport_path)->not->toBeNull();
+    expect($ibrahim->fresh()?->passport_path)->not->toBeNull();
 });
 
-test('qualifying statement printing enforces pass eligibility, supports prg batch print, and verifies via qr token', function (): void {
+test('qualifying statement printing requires matric number, graduation session, passing cgpa, and programme grading system', function (): void {
     $admin = User::factory()->admin()->create();
     $system = GradingSystem::factory()->create(['name' => 'College 4.00 Scale', 'scale_max' => 4.00]);
     $program = Program::factory()->create([
@@ -151,63 +193,90 @@ test('qualifying statement printing enforces pass eligibility, supports prg batc
         'department_name' => 'Department of Medical Laboratory',
         'grading_system_id' => $system->id,
     ]);
+    $ungradedProgram = Program::factory()->create([
+        'grading_system_id' => null,
+    ]);
 
-    $passedOne = QualifyingResult::factory()->create([
+    $passedOne = Student::factory()->create([
         'program_id' => $program->id,
-        'grading_system_id' => $system->id,
         'matric_number' => 'CSHT/MLT/23/010',
         'graduation_session' => '2025/2026',
         'cgpa' => 3.80,
-        'classification' => 'Distinction',
-        'is_passed' => true,
     ]);
-    $passedTwo = QualifyingResult::factory()->create([
+    $passedTwo = Student::factory()->create([
         'program_id' => $program->id,
-        'grading_system_id' => $system->id,
         'matric_number' => 'CSHT/MLT/23/011',
         'graduation_session' => '2025/2026',
         'cgpa' => 3.15,
-        'classification' => 'Upper Credit',
-        'is_passed' => true,
     ]);
-    $failed = QualifyingResult::factory()->failed()->create([
+    $failed = Student::factory()->create([
         'program_id' => $program->id,
-        'grading_system_id' => $system->id,
         'matric_number' => 'CSHT/MLT/23/099',
         'graduation_session' => '2025/2026',
+        'cgpa' => 1.45,
+    ]);
+    $missingMatric = Student::factory()->create([
+        'program_id' => $program->id,
+        'matric_number' => null,
+        'graduation_session' => '2025/2026',
+        'cgpa' => 3.60,
+    ]);
+    $missingSession = Student::factory()->create([
+        'program_id' => $program->id,
+        'matric_number' => 'CSHT/MLT/23/012',
+        'graduation_session' => null,
+        'cgpa' => 3.60,
+    ]);
+    $noScaleStudent = Student::factory()->create([
+        'program_id' => $ungradedProgram->id,
+        'matric_number' => 'CSHT/UNSET/23/001',
+        'graduation_session' => '2025/2026',
+        'cgpa' => 3.60,
     ]);
 
-    // Blocked for failed candidate
+    // Blocked for failed, missing matric, missing session, or unset programme grading system
     $this->actingAs($admin)
         ->get(route('admin.documents.qualifying.preview', $failed))
         ->assertForbidden();
 
     $this->actingAs($admin)
+        ->get(route('admin.documents.qualifying.preview', $missingMatric))
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->get(route('admin.documents.qualifying.preview', $missingSession))
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->get(route('admin.documents.qualifying.preview', $noScaleStudent))
+        ->assertForbidden();
+
+    $this->actingAs($admin)
         ->post(route('admin.documents.qualifying.print'), [
-            'qualifying_result_ids' => [$passedOne->id, $failed->id],
+            'student_ids' => [$passedOne->id, $failed->id],
         ])
         ->assertForbidden();
 
     expect(IssuedDocument::query()->count())->toBe(0);
 
-    // Single preview works for passed candidate
+    // Single preview works for eligible student
     $single = $this->actingAs($admin)
         ->get(route('admin.documents.qualifying.preview', [
-            'qualifyingResult' => $passedOne->id,
-            'issued_date' => '2026-12-06',
+            'student' => $passedOne->id,
+            'issued_date' => '2026-12-08',
         ]));
 
     $single->assertOk();
-    $single->assertSee('School Qualifying Examinations');
+    $single->assertSee('School Qualifying Examinations Result');
     $single->assertSee('CSHT/MLT/23/010');
     $single->assertSee('Distinction');
 
-    // Batch PRG printing works and reuses print count safely on refresh
+    // Batch PRG printing works and increments print count cleanly
     $batchResponse = $this->actingAs($admin)
         ->followingRedirects()
         ->post(route('admin.documents.qualifying.print'), [
-            'qualifying_result_ids' => [$passedOne->id, $passedTwo->id],
-            'issued_date' => '2026-12-06',
+            'student_ids' => [$passedOne->id, $passedTwo->id],
+            'issued_date' => '2026-12-08',
         ]);
 
     $batchResponse->assertOk();
@@ -215,17 +284,18 @@ test('qualifying statement printing enforces pass eligibility, supports prg batc
     $batchResponse->assertSee('CSHT/MLT/23/011');
 
     $issuedOne = IssuedDocument::query()
-        ->where('qualifying_result_id', $passedOne->id)
+        ->where('student_id', $passedOne->id)
         ->where('document_type', DocumentType::SchoolQualifying->value)
         ->firstOrFail();
 
+    expect($issuedOne->attempt_id)->toBeNull();
     expect($issuedOne->printed_count)->toBe(2);
 
     // Public QR verification works without login
     auth()->logout();
     $verify = $this->get(route('verify.show', $issuedOne->verification_token));
     $verify->assertOk();
-    $verify->assertSee('School Qualifying Examinations');
+    $verify->assertSee('School Qualifying Examinations Result');
     $verify->assertSee('CSHT/MLT/23/010');
     $verify->assertSee('Distinction');
 });

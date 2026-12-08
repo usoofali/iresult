@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $gender
  * @property int|null $entry_year
  * @property int|null $graduation_year
+ * @property string|null $cgpa
+ * @property string|null $graduation_session
  * @property string|null $passport_path
  * @property string $academic_record
  * @property string $conduct
@@ -38,6 +40,8 @@ use Illuminate\Support\Carbon;
     'gender',
     'entry_year',
     'graduation_year',
+    'cgpa',
+    'graduation_session',
     'passport_path',
     'academic_record',
     'conduct',
@@ -81,6 +85,7 @@ class Student extends Model
         return [
             'entry_year' => 'integer',
             'graduation_year' => 'integer',
+            'cgpa' => 'decimal:2',
         ];
     }
 
@@ -114,11 +119,78 @@ class Student extends Model
     }
 
     /**
-     * @return HasMany<QualifyingResult, $this>
+     * Resolve the Grading System configured on this student's programme.
      */
-    public function qualifyingResults(): HasMany
+    public function resolveGradingSystem(): ?GradingSystem
     {
-        return $this->hasMany(QualifyingResult::class);
+        $program = $this->relationLoaded('program')
+            ? $this->program
+            : $this->program()->with('gradingSystem.bands')->first();
+
+        if ($program === null) {
+            return null;
+        }
+
+        return $program->relationLoaded('gradingSystem')
+            ? $program->gradingSystem
+            : $program->gradingSystem()->with('bands')->first();
+    }
+
+    /**
+     * Resolve the matching CGPA grading band using the programme's grading system.
+     */
+    public function qualifyingBand(): ?GradingBand
+    {
+        if ($this->cgpa === null) {
+            return null;
+        }
+
+        $system = $this->resolveGradingSystem();
+        if ($system === null) {
+            return null;
+        }
+
+        return $system->classifyCgpa((float) $this->cgpa);
+    }
+
+    /**
+     * Human-readable reason if this student cannot yet print a School Qualifying Statement,
+     * or null when fully eligible.
+     */
+    public function qualifyingIneligibilityReason(): ?string
+    {
+        if ($this->matric_number === null || trim($this->matric_number) === '') {
+            return 'Missing Matric Number';
+        }
+
+        if ($this->graduation_session === null || trim($this->graduation_session) === '') {
+            return 'Missing Graduation Session';
+        }
+
+        if ($this->cgpa === null) {
+            return 'Missing CGPA';
+        }
+
+        $system = $this->resolveGradingSystem();
+        if ($system === null) {
+            return 'Programme Grading System Not Set';
+        }
+
+        $band = $system->classifyCgpa((float) $this->cgpa);
+        if ($band === null) {
+            return 'CGPA Outside Grading Scale';
+        }
+
+        if (! $band->is_passing) {
+            return $band->classification;
+        }
+
+        return null;
+    }
+
+    public function isEligibleForSchoolQualifying(): bool
+    {
+        return $this->qualifyingIneligibilityReason() === null;
     }
 
     /**

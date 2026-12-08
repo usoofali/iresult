@@ -9,7 +9,6 @@ use App\Http\Controllers\Admin\GradingSystemController;
 use App\Http\Controllers\Admin\OfficialDocumentController;
 use App\Http\Controllers\Admin\PassportImportController;
 use App\Http\Controllers\Admin\ProgramController;
-use App\Http\Controllers\Admin\QualifyingResultController;
 use App\Http\Controllers\Admin\RegulatoryBodyController;
 use App\Http\Controllers\Admin\ResultImportController;
 use App\Http\Controllers\Admin\ResultPinController;
@@ -74,14 +73,6 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/result-imports/preview', [ResultImportController::class, 'preview'])->name('result-imports.preview');
         Route::post('/result-imports/commit', [ResultImportController::class, 'commit'])->name('result-imports.commit');
 
-        // School Qualifying Examination Results (CGPA-based)
-        Route::get('/qualifying-results', [QualifyingResultController::class, 'index'])->name('qualifying-results.index');
-        Route::get('/qualifying-results/template/{program}', [QualifyingResultController::class, 'template'])->name('qualifying-results.template');
-        Route::post('/qualifying-results', [QualifyingResultController::class, 'storeSingle'])->name('qualifying-results.store');
-        Route::post('/qualifying-results/preview', [QualifyingResultController::class, 'preview'])->name('qualifying-results.preview');
-        Route::post('/qualifying-results/commit', [QualifyingResultController::class, 'commit'])->name('qualifying-results.commit');
-        Route::delete('/qualifying-results/{qualifyingResult}', [QualifyingResultController::class, 'destroy'])->name('qualifying-results.destroy');
-
         // Bulk Passport ZIP Upload
         Route::get('/passport-imports', [PassportImportController::class, 'index'])->name('passport-imports.index');
         Route::post('/passport-imports', [PassportImportController::class, 'store'])->name('passport-imports.store');
@@ -95,14 +86,17 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/pins/export', [ResultPinController::class, 'exportCsv'])->name('pins.export');
         Route::get('/pins/print', [ResultPinController::class, 'printSheet'])->name('pins.print');
 
-        // Student Directory & Testimonial Evaluations
+        // Student Directory, CGPA & Testimonial Evaluations
         Route::get('/students', [StudentController::class, 'index'])->name('students.index');
         Route::put('/students/{student}', [StudentController::class, 'update'])->name('students.update');
+        Route::get('/students/cgpa-template/{program}', [StudentController::class, 'cgpaTemplate'])->name('students.cgpa.template');
+        Route::post('/students/cgpa-import/preview', [StudentController::class, 'previewCgpaImport'])->name('students.cgpa.preview');
+        Route::post('/students/cgpa-import/commit', [StudentController::class, 'commitCgpaImport'])->name('students.cgpa.commit');
 
         // Official Statements of Result & Testimonials (Eligibility-gated)
         Route::get('/documents', [OfficialDocumentController::class, 'index'])->name('documents.index');
         Route::get('/documents/preview/{attempt}/{type}', [OfficialDocumentController::class, 'printSingle'])->name('documents.preview');
-        Route::get('/documents/qualifying/preview/{qualifyingResult}', [OfficialDocumentController::class, 'printQualifyingSingle'])->name('documents.qualifying.preview');
+        Route::get('/documents/qualifying/preview/{student}', [OfficialDocumentController::class, 'printQualifyingSingle'])->name('documents.qualifying.preview');
         Route::post('/documents/qualifying/print', [OfficialDocumentController::class, 'printQualifyingBatch'])->name('documents.qualifying.print');
         Route::get('/documents/print', [OfficialDocumentController::class, 'showBatch'])->name('documents.print.show');
         Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');

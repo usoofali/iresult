@@ -407,6 +407,14 @@ function triggerPrint() {
                                 </div>
                             </div>
                         </div>
+
+                        <p
+                            class="mt-4 text-center font-certificate text-[15px] font-semibold text-[#064e3b] italic"
+                        >
+                            Please accept our heartfelt congratulations on your
+                            well-deserved success, and best wishes in your
+                            future endeavours.
+                        </p>
                     </div>
 
                     <!-- Footer: Blank Date Signed Line, Verification QR Code, Blank Provost Signature Line -->

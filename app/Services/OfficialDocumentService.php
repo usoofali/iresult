@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Enums\DocumentType;
 use App\Models\InstitutionSetting;
 use App\Models\IssuedDocument;
-use App\Models\QualifyingResult;
+use App\Models\Student;
 use App\Models\StudentExamAttempt;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -121,24 +121,26 @@ class OfficialDocumentService
     }
 
     /**
-     * Issue or increment a School Qualifying Examinations.
+     * Issue or increment a School Qualifying Examination Statement directly from a Student record.
      *
      * @throws AuthorizationException
      */
-    public function issueForQualifyingResult(
-        QualifyingResult $qualifyingResult,
+    public function issueForStudentQualifying(
+        Student $student,
         User $issuer,
         ?string $issuedDate = null,
     ): IssuedDocument {
-        $qualifyingResult->loadMissing([
-            'student',
+        $student->loadMissing([
             'program.regulatoryBody',
-            'gradingSystem.bands',
+            'program.gradingSystem.bands',
         ]);
 
-        if (! $qualifyingResult->isEligibleForOfficialDocuments()) {
+        $ineligibleReason = $student->qualifyingIneligibilityReason();
+        if ($ineligibleReason !== null) {
+            $identifier = $student->matric_number ?? $student->exam_number;
+
             throw new AuthorizationException(
-                "Candidate [{$qualifyingResult->matric_number}] is not eligible for a Qualifying Statement (classification: {$qualifyingResult->classification}).",
+                "Candidate [{$identifier}] is not eligible for a Qualifying Statement ({$ineligibleReason}).",
             );
         }
 
@@ -146,14 +148,14 @@ class OfficialDocumentService
             ? CarbonImmutable::parse($issuedDate)
             : CarbonImmutable::today();
 
-        return DB::transaction(function () use ($qualifyingResult, $issuer, $effectiveDate): IssuedDocument {
+        return DB::transaction(function () use ($student, $issuer, $effectiveDate): IssuedDocument {
             $existing = IssuedDocument::query()
-                ->where('qualifying_result_id', $qualifyingResult->id)
+                ->where('student_id', $student->id)
                 ->where('document_type', DocumentType::SchoolQualifying->value)
                 ->lockForUpdate()
                 ->first();
 
-            $snapshot = $this->buildQualifyingSnapshot($qualifyingResult, $effectiveDate);
+            $snapshot = $this->buildQualifyingSnapshot($student, $effectiveDate);
 
             if ($existing !== null) {
                 $existing->update([
@@ -167,9 +169,8 @@ class OfficialDocumentService
             }
 
             return IssuedDocument::query()->create([
-                'student_id' => $qualifyingResult->student_id,
+                'student_id' => $student->id,
                 'attempt_id' => null,
-                'qualifying_result_id' => $qualifyingResult->id,
                 'document_type' => DocumentType::SchoolQualifying,
                 'verification_token' => (string) Str::ulid(),
                 'issued_date' => $effectiveDate->toDateString(),
@@ -181,39 +182,41 @@ class OfficialDocumentService
     }
 
     /**
-     * Issue School Qualifying Statements for multiple eligible candidates atomically.
+     * Issue School Qualifying Statements for multiple eligible students atomically.
      *
-     * @param  list<int>  $qualifyingResultIds
+     * @param  list<int>  $studentIds
      * @return list<array<string, mixed>>
      *
      * @throws AuthorizationException
      */
-    public function issueQualifyingBatch(
-        array $qualifyingResultIds,
+    public function issueQualifyingBatchForStudents(
+        array $studentIds,
         User $issuer,
         ?string $issuedDate = null,
     ): array {
-        $results = QualifyingResult::query()
+        $students = Student::query()
             ->with([
-                'student',
                 'program.regulatoryBody',
-                'gradingSystem.bands',
+                'program.gradingSystem.bands',
             ])
-            ->whereIn('id', $qualifyingResultIds)
+            ->whereIn('id', $studentIds)
             ->orderBy('id')
             ->get();
 
-        foreach ($results as $result) {
-            if (! $result->isEligibleForOfficialDocuments()) {
+        foreach ($students as $student) {
+            $reason = $student->qualifyingIneligibilityReason();
+            if ($reason !== null) {
+                $identifier = $student->matric_number ?? $student->exam_number;
+
                 throw new AuthorizationException(
-                    "Official document printing blocked: Candidate {$result->matric_number} has classification {$result->classification} and has not passed.",
+                    "Official document printing blocked: Candidate {$identifier} is not eligible ({$reason}).",
                 );
             }
         }
 
         $payloads = [];
-        foreach ($results as $result) {
-            $document = $this->issueForQualifyingResult($result, $issuer, $issuedDate);
+        foreach ($students as $student) {
+            $document = $this->issueForStudentQualifying($student, $issuer, $issuedDate);
             $payloads[] = $this->formatPrintableDocument($document);
         }
 
@@ -331,26 +334,28 @@ class OfficialDocumentService
      * @return array<string, mixed>
      */
     private function buildQualifyingSnapshot(
-        QualifyingResult $qualifyingResult,
+        Student $student,
         CarbonImmutable $effectiveDate,
     ): array {
-        $student = $qualifyingResult->student;
-        $program = $qualifyingResult->program;
+        $program = $student->program;
         $body = $program?->regulatoryBody;
-        $gradingSystem = $qualifyingResult->gradingSystem;
+        $gradingSystem = $student->resolveGradingSystem();
+        $band = $student->qualifyingBand();
 
         $bands = $gradingSystem !== null
             ? $gradingSystem->bands
                 ->sortBy('sort_order')
                 ->values()
-                ->map(static fn ($band): array => [
-                    'min_cgpa' => number_format((float) $band->min_cgpa, 2),
-                    'max_cgpa' => number_format((float) $band->max_cgpa, 2),
-                    'classification' => $band->classification,
-                    'is_passing' => $band->is_passing,
+                ->map(static fn ($item): array => [
+                    'min_cgpa' => number_format((float) $item->min_cgpa, 2),
+                    'max_cgpa' => number_format((float) $item->max_cgpa, 2),
+                    'classification' => $item->classification,
+                    'is_passing' => $item->is_passing,
                 ])
                 ->all()
             : [];
+
+        $isPassed = $band !== null ? $band->is_passing : false;
 
         return [
             'document_type' => DocumentType::SchoolQualifying->value,
@@ -358,11 +363,11 @@ class OfficialDocumentService
             'issued_date_slash' => $effectiveDate->format('d/m/Y'),
             'institution' => InstitutionSetting::currentData(),
             'student' => [
-                'matric_number' => $qualifyingResult->matric_number,
-                'exam_number' => $student !== null ? $student->exam_number : $qualifyingResult->matric_number,
-                'full_name' => $student !== null ? $student->full_name : '',
-                'gender' => $student?->gender,
-                'passport_url' => $student?->passport_path !== null ? '/storage/'.$student->passport_path : null,
+                'matric_number' => (string) $student->matric_number,
+                'exam_number' => $student->exam_number,
+                'full_name' => $student->full_name,
+                'gender' => $student->gender,
+                'passport_url' => $student->passport_path !== null ? '/storage/'.$student->passport_path : null,
             ],
             'regulatory_body' => [
                 'code' => $body !== null ? $body->code : '',
@@ -377,13 +382,13 @@ class OfficialDocumentService
             ],
             'qualifying' => [
                 'exam_title' => 'School Qualifying Examinations Result',
-                'graduation_session' => $qualifyingResult->graduation_session,
-                'cgpa' => number_format((float) $qualifyingResult->cgpa, 2),
+                'graduation_session' => (string) $student->graduation_session,
+                'cgpa' => number_format((float) $student->cgpa, 2),
                 'scale_max' => $gradingSystem !== null ? number_format((float) $gradingSystem->scale_max, 2) : '4.00',
-                'classification' => $qualifyingResult->classification,
-                'is_passed' => $qualifyingResult->is_passed,
-                'overall_status' => $qualifyingResult->is_passed ? 'PASS' : 'FAIL',
-                'remarks' => $qualifyingResult->remarks,
+                'classification' => $band !== null ? $band->classification : '',
+                'is_passed' => $isPassed,
+                'overall_status' => $isPassed ? 'PASS' : 'FAIL',
+                'remarks' => null,
                 'grading_system_name' => $gradingSystem !== null ? $gradingSystem->name : '',
                 'bands' => $bands,
             ],

@@ -69,9 +69,9 @@ class GradingSystemController extends Controller
 
     public function destroy(GradingSystem $gradingSystem): RedirectResponse
     {
-        if ($gradingSystem->qualifyingResults()->exists()) {
+        if ($gradingSystem->programs()->exists()) {
             return back()->withErrors([
-                'grading_system' => 'Cannot delete a grading system that is already linked to qualifying exam results.',
+                'grading_system' => 'Cannot delete a grading system that is currently assigned to one or more programmes.',
             ]);
         }
 

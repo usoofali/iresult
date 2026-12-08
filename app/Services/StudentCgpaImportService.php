@@ -2,9 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\GradingSystem;
 use App\Models\Program;
-use App\Models\QualifyingResult;
 use App\Models\Student;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -12,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 
-class QualifyingImportService
+class StudentCgpaImportService
 {
     public function __construct(private SpreadsheetReader $reader) {}
 
@@ -25,7 +23,6 @@ class QualifyingImportService
             'CGPA',
             'Graduation Session',
             'Exam Number (Optional)',
-            'Remarks (Optional)',
         ];
 
         $sample = [
@@ -34,7 +31,6 @@ class QualifyingImportService
             'SAMPLE CANDIDATE',
             '3.65',
             '2025/2026',
-            '',
             '',
         ];
 
@@ -57,7 +53,6 @@ class QualifyingImportService
      *     token: string,
      *     program_id: int,
      *     program_name: string,
-     *     grading_system_id: int,
      *     grading_system_name: string,
      *     scale_max: float,
      *     total_rows: int,
@@ -70,14 +65,23 @@ class QualifyingImportService
      */
     public function preview(
         Program $program,
-        GradingSystem $gradingSystem,
         UploadedFile $file,
         int $userId,
         ?string $defaultSession = null,
     ): array {
-        $gradingSystem->loadMissing('bands');
+        $program->loadMissing('gradingSystem.bands');
+        $gradingSystem = $program->gradingSystem;
+
+        if ($gradingSystem === null) {
+            throw new RuntimeException(
+                "Programme [{$program->name}] has no CGPA Grading System assigned. Assign one in Academic Setup first.",
+            );
+        }
+
         if ($gradingSystem->bands->isEmpty()) {
-            throw new RuntimeException("Grading system [{$gradingSystem->name}] has no CGPA bands configured.");
+            throw new RuntimeException(
+                "Grading system [{$gradingSystem->name}] has no CGPA bands configured.",
+            );
         }
 
         $parsed = $this->reader->read($file);
@@ -85,13 +89,13 @@ class QualifyingImportService
         $rows = $parsed['rows'];
 
         if ($rows === []) {
-            throw new RuntimeException('The uploaded spreadsheet contains no candidate rows.');
+            throw new RuntimeException('The uploaded spreadsheet contains no student rows.');
         }
 
         $colMap = $this->mapColumns($headers);
         if ($colMap['matric_number'] === null || $colMap['full_name'] === null || $colMap['cgpa'] === null) {
             throw new RuntimeException(
-                'Spreadsheet must include columns for Matric Number, Full Name, and CGPA (plus Graduation Session or set default session below).',
+                'Spreadsheet must include columns for Matric Number, Full Name, and CGPA (plus Graduation Session or set a default session).',
             );
         }
 
@@ -112,9 +116,6 @@ class QualifyingImportService
             $graduationSession = $sessionRaw !== '' ? $sessionRaw : trim((string) $defaultSession);
             $examNumber = $colMap['exam_number'] !== null
                 ? strtoupper(trim((string) ($row[$colMap['exam_number']] ?? '')))
-                : '';
-            $remarks = $colMap['remarks'] !== null
-                ? trim((string) ($row[$colMap['remarks']] ?? ''))
                 : '';
 
             if ($matricNumber === '' || $fullName === '') {
@@ -137,7 +138,7 @@ class QualifyingImportService
 
             $cgpa = round((float) $cgpaRaw, 2);
             if ($cgpa < 0.0 || $cgpa > $scaleMax) {
-                $errors[] = "Row {$lineNo} ({$matricNumber}): CGPA {$cgpa} is outside scale 0.00 – {$scaleMax}.";
+                $errors[] = "Row {$lineNo} ({$matricNumber}): CGPA {$cgpa} is outside programme scale 0.00 – {$scaleMax}.";
 
                 continue;
             }
@@ -163,7 +164,6 @@ class QualifyingImportService
                 'exam_number' => $examNumber !== '' ? $examNumber : null,
                 'classification' => $band->classification,
                 'is_passed' => $band->is_passing,
-                'remarks' => $remarks !== '' ? $remarks : null,
             ];
         }
 
@@ -172,9 +172,8 @@ class QualifyingImportService
         }
 
         $token = (string) Str::uuid();
-        Cache::put("qualifying_import_preview:{$userId}:{$token}", [
+        Cache::put("student_cgpa_import_preview:{$userId}:{$token}", [
             'program_id' => $program->id,
-            'grading_system_id' => $gradingSystem->id,
             'rows' => $normalizedRows,
         ], now()->addMinutes(45));
 
@@ -182,7 +181,6 @@ class QualifyingImportService
             'token' => $token,
             'program_id' => $program->id,
             'program_name' => $program->name,
-            'grading_system_id' => $gradingSystem->id,
             'grading_system_name' => $gradingSystem->name,
             'scale_max' => $scaleMax,
             'total_rows' => count($normalizedRows),
@@ -199,36 +197,70 @@ class QualifyingImportService
      */
     public function commit(string $token, int $userId): array
     {
-        $cacheKey = "qualifying_import_preview:{$userId}:{$token}";
+        $cacheKey = "student_cgpa_import_preview:{$userId}:{$token}";
 
-        /** @var array{program_id: int, grading_system_id: int, rows: list<array{matric_number: string, full_name: string, cgpa: float, graduation_session: string, exam_number: ?string, classification: string, is_passed: bool, remarks: ?string}>}|null $payload */
+        /** @var array{program_id: int, rows: list<array{matric_number: string, full_name: string, cgpa: float, graduation_session: string, exam_number: ?string, classification: string, is_passed: bool}>}|null $payload */
         $payload = Cache::get($cacheKey);
         if ($payload === null) {
             throw new RuntimeException('Import preview expired. Please re-upload the spreadsheet.');
         }
 
-        $program = Program::query()->findOrFail($payload['program_id']);
-        $gradingSystem = GradingSystem::query()->with('bands')->findOrFail($payload['grading_system_id']);
+        $program = Program::query()->with('gradingSystem.bands')->findOrFail($payload['program_id']);
 
         $importedCount = 0;
         $passedCount = 0;
         $failedCount = 0;
 
-        DB::transaction(function () use ($payload, $program, $gradingSystem, &$importedCount, &$passedCount, &$failedCount): void {
+        DB::transaction(function () use ($payload, $program, &$importedCount, &$passedCount, &$failedCount): void {
             foreach ($payload['rows'] as $row) {
-                $result = $this->upsertSingle(
-                    $program,
-                    $gradingSystem,
-                    $row['matric_number'],
-                    $row['full_name'],
-                    $row['cgpa'],
-                    $row['graduation_session'],
-                    $row['exam_number'],
-                    $row['remarks'],
-                );
+                $cleanMatric = Student::normalizeExamNumber($row['matric_number']);
+                $normalizedMatric = Student::normalizeForMatching($cleanMatric);
+                $cleanExam = $row['exam_number'] !== null && trim($row['exam_number']) !== ''
+                    ? Student::normalizeExamNumber($row['exam_number'])
+                    : null;
+                $normalizedExam = $cleanExam !== null ? Student::normalizeForMatching($cleanExam) : null;
+
+                $student = Student::query()
+                    ->where('normalized_matric_number', $normalizedMatric)
+                    ->when(
+                        $normalizedExam !== null,
+                        fn ($q) => $q->orWhere('normalized_exam_number', $normalizedExam),
+                        fn ($q) => $q->orWhere('normalized_exam_number', $normalizedMatric),
+                    )
+                    ->first();
+
+                if ($student === null) {
+                    $student = Student::query()->create([
+                        'program_id' => $program->id,
+                        'exam_number' => $cleanExam ?? $cleanMatric,
+                        'matric_number' => $cleanMatric,
+                        'full_name' => trim($row['full_name']),
+                        'cgpa' => round($row['cgpa'], 2),
+                        'graduation_session' => trim($row['graduation_session']),
+                    ]);
+                } else {
+                    $updates = [
+                        'matric_number' => $cleanMatric,
+                        'full_name' => trim($row['full_name']),
+                        'cgpa' => round($row['cgpa'], 2),
+                        'graduation_session' => trim($row['graduation_session']),
+                    ];
+
+                    if ($cleanExam !== null && $student->exam_number !== $cleanExam) {
+                        $examTaken = Student::query()
+                            ->where('normalized_exam_number', $normalizedExam)
+                            ->where('id', '!=', $student->id)
+                            ->exists();
+                        if (! $examTaken) {
+                            $updates['exam_number'] = $cleanExam;
+                        }
+                    }
+
+                    $student->update($updates);
+                }
 
                 $importedCount++;
-                if ($result->is_passed) {
+                if ($row['is_passed']) {
                     $passedCount++;
                 } else {
                     $failedCount++;
@@ -245,86 +277,6 @@ class QualifyingImportService
         ];
     }
 
-    public function upsertSingle(
-        Program $program,
-        GradingSystem $gradingSystem,
-        string $matricNumber,
-        string $fullName,
-        float $cgpa,
-        string $graduationSession,
-        ?string $examNumber = null,
-        ?string $remarks = null,
-    ): QualifyingResult {
-        $gradingSystem->loadMissing('bands');
-        $scaleMax = (float) $gradingSystem->scale_max;
-        $roundedCgpa = round($cgpa, 2);
-
-        if ($roundedCgpa < 0.0 || $roundedCgpa > $scaleMax) {
-            throw new RuntimeException("CGPA {$roundedCgpa} must be between 0.00 and {$scaleMax} for [{$gradingSystem->name}].");
-        }
-
-        $band = $gradingSystem->classifyCgpa($roundedCgpa);
-        if ($band === null) {
-            throw new RuntimeException("No grading band in [{$gradingSystem->name}] matches CGPA {$roundedCgpa}.");
-        }
-
-        $cleanMatric = Student::normalizeExamNumber($matricNumber);
-        $normalizedMatric = Student::normalizeForMatching($cleanMatric);
-        $cleanExam = $examNumber !== null && trim($examNumber) !== ''
-            ? Student::normalizeExamNumber($examNumber)
-            : null;
-        $normalizedExam = $cleanExam !== null ? Student::normalizeForMatching($cleanExam) : null;
-
-        $student = Student::query()
-            ->where('normalized_matric_number', $normalizedMatric)
-            ->when(
-                $normalizedExam !== null,
-                fn ($q) => $q->orWhere('normalized_exam_number', $normalizedExam),
-                fn ($q) => $q->orWhere('normalized_exam_number', $normalizedMatric),
-            )
-            ->first();
-
-        if ($student === null) {
-            $student = Student::query()->create([
-                'program_id' => $program->id,
-                'exam_number' => $cleanExam ?? $cleanMatric,
-                'matric_number' => $cleanMatric,
-                'full_name' => trim($fullName),
-            ]);
-        } else {
-            $updates = [
-                'matric_number' => $cleanMatric,
-                'full_name' => trim($fullName),
-            ];
-            if ($cleanExam !== null && $student->exam_number !== $cleanExam) {
-                $examTaken = Student::query()
-                    ->where('normalized_exam_number', $normalizedExam)
-                    ->where('id', '!=', $student->id)
-                    ->exists();
-                if (! $examTaken) {
-                    $updates['exam_number'] = $cleanExam;
-                }
-            }
-            $student->update($updates);
-        }
-
-        return QualifyingResult::query()->updateOrCreate(
-            [
-                'student_id' => $student->id,
-                'graduation_session' => trim($graduationSession),
-            ],
-            [
-                'program_id' => $program->id,
-                'grading_system_id' => $gradingSystem->id,
-                'matric_number' => $cleanMatric,
-                'cgpa' => $roundedCgpa,
-                'classification' => $band->classification,
-                'is_passed' => $band->is_passing,
-                'remarks' => $remarks !== null && trim($remarks) !== '' ? trim($remarks) : null,
-            ],
-        );
-    }
-
     /**
      * @param  list<string>  $headers
      * @return array{
@@ -332,8 +284,7 @@ class QualifyingImportService
      *     full_name: ?int,
      *     cgpa: ?int,
      *     graduation_session: ?int,
-     *     exam_number: ?int,
-     *     remarks: ?int
+     *     exam_number: ?int
      * }
      */
     private function mapColumns(array $headers): array
@@ -344,7 +295,6 @@ class QualifyingImportService
             'cgpa' => null,
             'graduation_session' => null,
             'exam_number' => null,
-            'remarks' => null,
         ];
 
         foreach ($headers as $idx => $header) {
@@ -356,12 +306,10 @@ class QualifyingImportService
                 $map['full_name'] = $idx;
             } elseif ($map['cgpa'] === null && in_array($normalized, ['cgpa', 'cumulative_gpa', 'final_cgpa', 'gpa'], true)) {
                 $map['cgpa'] = $idx;
-            } elseif ($map['graduation_session'] === null && in_array($normalized, ['graduation_session', 'session', 'academic_session', 'graduation_year'], true)) {
+            } elseif ($map['graduation_session'] === null && in_array($normalized, ['graduation_session', 'session', 'academic_session'], true)) {
                 $map['graduation_session'] = $idx;
             } elseif ($map['exam_number'] === null && in_array($normalized, ['exam_number', 'exam_no', 'exam_number_optional', 'index_number'], true)) {
                 $map['exam_number'] = $idx;
-            } elseif ($map['remarks'] === null && in_array($normalized, ['remarks', 'remark', 'remarks_optional', 'comment'], true)) {
-                $map['remarks'] = $idx;
             }
         }
 

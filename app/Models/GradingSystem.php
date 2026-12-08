@@ -57,14 +57,6 @@ class GradingSystem extends Model
     }
 
     /**
-     * @return HasMany<QualifyingResult, $this>
-     */
-    public function qualifyingResults(): HasMany
-    {
-        return $this->hasMany(QualifyingResult::class);
-    }
-
-    /**
      * Resolve the matching grading band for a given CGPA value.
      */
     public function classifyCgpa(float $cgpa): ?GradingBand

@@ -9,7 +9,7 @@ import {
     printSingle,
 } from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
 import AdminLayout from '@/layouts/AdminLayout.vue';
-import { index as qualifyingResultsIndex } from '@/routes/admin/qualifying-results';
+import { index as studentsIndex } from '@/routes/admin/students';
 
 type AttemptRow = {
     id: number;
@@ -31,18 +31,19 @@ type AttemptRow = {
 
 type QualifyingRow = {
     id: number;
-    matric_number: string;
+    matric_number: string | null;
     exam_number: string | null;
     full_name: string | null;
     has_passport: boolean;
     body_code: string | null;
     cadre_code: string | null;
     program_name: string | null;
-    graduation_session: string;
-    cgpa: number;
-    scale_max: number;
-    classification: string;
+    graduation_session: string | null;
+    cgpa: number | null;
+    scale_max: number | null;
+    classification: string | null;
     is_passed: boolean;
+    ineligible_reason: string | null;
     printed_count: number;
 };
 
@@ -240,7 +241,7 @@ function submitQualifyingBatch() {
     }
 
     router.post(printQualifyingBatch.url(), {
-        qualifying_result_ids: selectedQualifyingIds.value,
+        student_ids: selectedQualifyingIds.value,
         issued_date: issuedDate.value,
     });
 }
@@ -293,10 +294,10 @@ function submitQualifyingBatch() {
 
                 <Link
                     v-if="activeMode === 'qualifying'"
-                    :href="qualifyingResultsIndex.url()"
+                    :href="studentsIndex.url()"
                     class="w-full rounded-lg border border-emerald-700 px-3 py-1.5 text-center text-xs font-semibold text-emerald-800 hover:bg-emerald-50 sm:w-auto dark:text-emerald-300"
                 >
-                    Import / Manage CGPAs
+                    Update / Import Student CGPAs
                 </Link>
             </div>
 
@@ -635,8 +636,10 @@ function submitQualifyingBatch() {
                         class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
                     >
                         <option value="passed">Eligible Only (Passed)</option>
-                        <option value="blocked">Ineligible (Fail)</option>
-                        <option value="all">All Records</option>
+                        <option value="blocked">
+                            Ineligible (Fail / Incomplete)
+                        </option>
+                        <option value="all">All Students</option>
                     </select>
                     <button
                         type="submit"
@@ -723,21 +726,27 @@ function submitQualifyingBatch() {
                                     />
                                 </td>
                                 <td class="py-2 pr-3 font-semibold">
-                                    {{ row.matric_number }}
+                                    {{ row.matric_number ?? '—' }}
                                 </td>
                                 <td class="py-2 pr-3">{{ row.full_name }}</td>
                                 <td class="py-2 pr-3">
                                     {{ row.program_name }}
                                 </td>
                                 <td class="py-2 pr-3">
-                                    {{ row.graduation_session }}
+                                    {{ row.graduation_session ?? '—' }}
                                 </td>
                                 <td class="py-2 pr-3 font-semibold">
-                                    {{ row.cgpa.toFixed(2) }} /
-                                    {{ row.scale_max.toFixed(2) }}
+                                    <template v-if="row.cgpa !== null">
+                                        {{ row.cgpa.toFixed(2) }}
+                                        <template v-if="row.scale_max !== null">
+                                            / {{ row.scale_max.toFixed(2) }}
+                                        </template>
+                                    </template>
+                                    <span v-else class="text-slate-400">—</span>
                                 </td>
                                 <td class="py-2 pr-3">
                                     <span
+                                        v-if="row.classification"
                                         class="rounded-full px-2 py-0.5 font-semibold"
                                         :class="
                                             row.is_passed
@@ -747,6 +756,7 @@ function submitQualifyingBatch() {
                                     >
                                         {{ row.classification }}
                                     </span>
+                                    <span v-else class="text-slate-400">—</span>
                                 </td>
                                 <td class="py-2 pr-3">
                                     <span
@@ -780,9 +790,26 @@ function submitQualifyingBatch() {
                                     >
                                         Qualifying Statement
                                     </Link>
-                                    <span v-else class="text-slate-400">
-                                        Blocked ({{ row.classification }})
-                                    </span>
+                                    <Link
+                                        v-else
+                                        :href="
+                                            studentsIndex.url({
+                                                query: {
+                                                    search:
+                                                        row.matric_number ??
+                                                        row.exam_number ??
+                                                        row.full_name ??
+                                                        undefined,
+                                                },
+                                            })
+                                        "
+                                        class="text-amber-700 hover:underline dark:text-amber-400"
+                                    >
+                                        Blocked ({{
+                                            row.ineligible_reason ??
+                                            'Incomplete'
+                                        }})
+                                    </Link>
                                 </td>
                             </tr>
                             <tr v-if="qualifyingResults.data.length === 0">
