@@ -424,7 +424,7 @@ function triggerPrint() {
                             <p
                                 class="mt-1 text-[11px] font-bold tracking-wider text-slate-800 uppercase"
                             >
-                                Date Signed
+                                Examination Officer's Signature
                             </p>
                         </div>
 
