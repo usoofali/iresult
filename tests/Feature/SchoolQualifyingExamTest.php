@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
@@ -259,6 +260,20 @@ test('qualifying statement printing requires matric number, graduation session, 
 
     expect(IssuedDocument::query()->count())->toBe(0);
 
+    // Index in qualifying mode returns passed candidate
+    $this->actingAs($admin)
+        ->get(route('admin.documents.index', [
+            'mode' => 'qualifying',
+            'eligibility' => 'passed',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/OfficialDocuments')
+            ->where('mode', 'qualifying')
+            ->where('filters.eligibility', 'passed')
+            ->has('qualifyingResults.data', 2)
+        );
+
     // Single preview works for eligible student
     $single = $this->actingAs($admin)
         ->get(route('admin.documents.qualifying.preview', [
@@ -266,7 +281,13 @@ test('qualifying statement printing requires matric number, graduation session, 
             'issued_date' => '2026-12-08',
         ]));
 
-    $single->assertOk();
+    $single->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/PrintQualifyingStatements')
+            ->has('documents', 1)
+            ->where('documents.0.snapshot.student.matric_number', 'CSHT/MLT/23/010')
+            ->where('documents.0.snapshot.qualifying.classification', 'Distinction')
+        );
     $single->assertSee('School Qualifying Examinations Result');
     $single->assertSee('CSHT/MLT/23/010');
     $single->assertSee('Distinction');
