@@ -3,11 +3,17 @@
 use App\Enums\ComponentType;
 use App\Enums\ExamType;
 use App\Enums\GradingMode;
+use App\Models\AssessmentComponent;
 use App\Models\ExamDiet;
 use App\Models\Program;
 use App\Models\RegulatoryBody;
+use App\Models\Student;
+use App\Models\StudentComponentResult;
+use App\Models\StudentExamAttempt;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -95,4 +101,186 @@ test('admin can create an exam diet and toggle its published status', function (
     $diet->refresh();
     expect($diet->is_published)->toBeTrue();
     expect($diet->published_at)->not->toBeNull();
+});
+
+test('admin can update regulatory bodies, programmes, and assessment components', function (): void {
+    $admin = User::factory()->admin()->create();
+    $body = RegulatoryBody::factory()->create(['code' => 'MLSCN']);
+    $program = Program::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'name' => 'Original Programme',
+        'cadre_code' => 'ORIG',
+    ]);
+    $component = AssessmentComponent::factory()->create([
+        'program_id' => $program->id,
+        'code' => 'P1',
+        'title' => 'Original Paper',
+    ]);
+
+    $this->actingAs($admin)
+        ->put(route('admin.regulatory-bodies.update', $body), [
+            'code' => 'nmcn',
+            'name' => 'Nursing and Midwifery Council of Nigeria',
+            'short_name' => 'NMCN',
+            'default_exam_title' => 'Final Qualifying Examination',
+            'primary_color' => '#14532d',
+        ])
+        ->assertRedirect();
+
+    $body->refresh();
+    expect($body->code)->toBe('NMCN');
+    expect($body->name)->toBe('Nursing and Midwifery Council of Nigeria');
+
+    $this->actingAs($admin)
+        ->put(route('admin.programs.update', $program), [
+            'name' => 'Updated Pharmacy Tech',
+            'department_name' => 'Department of Pharmacy Technician Studies',
+            'cadre_code' => 'pht',
+            'grading_mode' => GradingMode::WeightedComponents->value,
+            'pass_statuses' => 'PASS, CREDIT',
+        ])
+        ->assertRedirect();
+
+    $program->refresh();
+    expect($program->name)->toBe('Updated Pharmacy Tech');
+    expect($program->department_name)->toBe('Department of Pharmacy Technician Studies');
+    expect($program->cadre_code)->toBe('PHT');
+    expect($program->pass_statuses_json)->toBe(['PASS', 'CREDIT']);
+
+    $this->actingAs($admin)
+        ->put(route('admin.assessment-components.update', $component), [
+            'code' => 'P101',
+            'title' => 'Updated Paper Title',
+            'component_type' => ComponentType::Practical->value,
+            'max_score' => 50,
+            'weight_pct' => 25,
+            'pass_mark' => 25,
+            'sort_order' => 3,
+        ])
+        ->assertRedirect();
+
+    $component->refresh();
+    expect($component->code)->toBe('P101');
+    expect($component->title)->toBe('Updated Paper Title');
+    expect($component->component_type)->toBe(ComponentType::Practical);
+    expect($component->sort_order)->toBe(3);
+});
+
+test('admin can delete unused setup records and receives flash plus validation errors when deletion is guarded', function (): void {
+    $admin = User::factory()->admin()->create();
+    $body = RegulatoryBody::factory()->create();
+    $program = Program::factory()->create(['regulatory_body_id' => $body->id]);
+    $usedComponent = AssessmentComponent::factory()->create(['program_id' => $program->id]);
+    $unusedComponent = AssessmentComponent::factory()->create(['program_id' => $program->id]);
+    $student = Student::factory()->create(['program_id' => $program->id]);
+    $diet = ExamDiet::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'program_id' => $program->id,
+    ]);
+    $attempt = StudentExamAttempt::factory()->create([
+        'student_id' => $student->id,
+        'exam_diet_id' => $diet->id,
+    ]);
+    StudentComponentResult::factory()->create([
+        'attempt_id' => $attempt->id,
+        'component_id' => $usedComponent->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->delete(route('admin.assessment-components.destroy', $unusedComponent))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(AssessmentComponent::query()->whereKey($unusedComponent->id)->exists())->toBeFalse();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.assessment-components.destroy', $usedComponent))
+        ->assertRedirect()
+        ->assertSessionHas('error')
+        ->assertSessionHasErrors('component');
+
+    expect(AssessmentComponent::query()->whereKey($usedComponent->id)->exists())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.programs.destroy', $program))
+        ->assertRedirect()
+        ->assertSessionHas('error')
+        ->assertSessionHasErrors('program');
+
+    $this->actingAs($admin)
+        ->delete(route('admin.regulatory-bodies.destroy', $body))
+        ->assertRedirect()
+        ->assertSessionHas('error')
+        ->assertSessionHasErrors('regulatory_body');
+
+    $unusedBody = RegulatoryBody::factory()->create();
+    $unusedProgram = Program::factory()->create(['regulatory_body_id' => $unusedBody->id]);
+
+    $this->actingAs($admin)
+        ->delete(route('admin.programs.destroy', $unusedProgram))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $this->actingAs($admin)
+        ->delete(route('admin.regulatory-bodies.destroy', $unusedBody))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(Program::query()->whereKey($unusedProgram->id)->exists())->toBeFalse();
+    expect(RegulatoryBody::query()->whereKey($unusedBody->id)->exists())->toBeFalse();
+});
+
+test('admin can upload, update, and remove a regulatory body logo', function (): void {
+    Storage::fake('public');
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)
+        ->post(route('admin.regulatory-bodies.store'), [
+            'code' => 'MLSCN',
+            'name' => 'Medical Laboratory Science Council of Nigeria',
+            'short_name' => 'MLSCN',
+            'default_exam_title' => 'National Technician Exam',
+            'primary_color' => '#0b5030',
+            'seal_image' => UploadedFile::fake()->image('mlscn-seal.png', 160, 160),
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $body = RegulatoryBody::query()->where('code', 'MLSCN')->firstOrFail();
+    $initialPath = $body->seal_image_path;
+    expect($initialPath)->toStartWith('/storage/seals/');
+    Storage::disk('public')->assertExists(str_replace('/storage/', '', (string) $initialPath));
+
+    $this->actingAs($admin)
+        ->post(route('admin.regulatory-bodies.update', $body), [
+            '_method' => 'put',
+            'code' => 'MLSCN',
+            'name' => 'Medical Laboratory Science Council of Nigeria',
+            'short_name' => 'MLSCN',
+            'default_exam_title' => 'National Technician Exam',
+            'primary_color' => '#0b5030',
+            'seal_image' => UploadedFile::fake()->image('mlscn-seal-v2.png', 200, 200),
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $body->refresh();
+    expect($body->seal_image_path)->toStartWith('/storage/seals/');
+    expect($body->seal_image_path)->not->toBe($initialPath);
+    Storage::disk('public')->assertExists(str_replace('/storage/', '', (string) $body->seal_image_path));
+
+    $this->actingAs($admin)
+        ->post(route('admin.regulatory-bodies.update', $body), [
+            '_method' => 'put',
+            'code' => 'MLSCN',
+            'name' => 'Medical Laboratory Science Council of Nigeria',
+            'short_name' => 'MLSCN',
+            'default_exam_title' => 'National Technician Exam',
+            'primary_color' => '#0b5030',
+            'remove_seal_image' => true,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($body->refresh()->seal_image_path)->toBeNull();
 });

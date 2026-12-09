@@ -111,9 +111,9 @@ class ResultImportController extends Controller
         try {
             $result = $importer->commit((string) $validated['token'], $user->id);
         } catch (RuntimeException $exception) {
-            return back()->withErrors([
-                'token' => $exception->getMessage(),
-            ]);
+            return back()
+                ->with('error', $exception->getMessage())
+                ->withErrors(['token' => $exception->getMessage()]);
         }
 
         return redirect()

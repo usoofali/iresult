@@ -84,9 +84,11 @@ class AssessmentComponentController extends Controller
     public function destroy(AssessmentComponent $assessmentComponent): RedirectResponse
     {
         if ($assessmentComponent->componentResults()->exists()) {
-            return back()->withErrors([
-                'component' => 'Cannot delete a component that already has recorded student results.',
-            ]);
+            $message = 'Cannot delete a component that already has recorded student results.';
+
+            return back()
+                ->with('error', $message)
+                ->withErrors(['component' => $message]);
         }
 
         $assessmentComponent->delete();

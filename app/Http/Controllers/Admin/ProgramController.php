@@ -95,9 +95,11 @@ class ProgramController extends Controller
     public function destroy(Program $program): RedirectResponse
     {
         if ($program->students()->exists()) {
-            return back()->withErrors([
-                'program' => 'Cannot delete a programme that has enrolled students.',
-            ]);
+            $message = 'Cannot delete a programme that has enrolled students.';
+
+            return back()
+                ->with('error', $message)
+                ->withErrors(['program' => $message]);
         }
 
         $program->delete();

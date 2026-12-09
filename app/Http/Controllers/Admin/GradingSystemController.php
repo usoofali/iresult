@@ -70,9 +70,11 @@ class GradingSystemController extends Controller
     public function destroy(GradingSystem $gradingSystem): RedirectResponse
     {
         if ($gradingSystem->programs()->exists()) {
-            return back()->withErrors([
-                'grading_system' => 'Cannot delete a grading system that is currently assigned to one or more programmes.',
-            ]);
+            $message = 'Cannot delete a grading system that is currently assigned to one or more programmes.';
+
+            return back()
+                ->with('error', $message)
+                ->withErrors(['grading_system' => $message]);
         }
 
         $gradingSystem->delete();

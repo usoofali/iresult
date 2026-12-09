@@ -2,6 +2,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { authenticate } from '@/actions/App/Http/Controllers/Student/StudentResultController';
+import ToastViewport from '@/components/ToastViewport.vue';
 import { login as adminLogin } from '@/routes/admin';
 import type { InstitutionSettings } from '@/types';
 
@@ -225,5 +226,7 @@ function submit() {
                 </Link>
             </div>
         </footer>
+
+        <ToastViewport />
     </div>
 </template>

@@ -2,6 +2,7 @@
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { store } from '@/actions/App/Http/Controllers/Admin/AuthenticatedSessionController';
+import ToastViewport from '@/components/ToastViewport.vue';
 import { home } from '@/routes';
 import type { InstitutionSettings } from '@/types';
 
@@ -127,5 +128,7 @@ const institution = computed(() => page.props.institution);
                 </Form>
             </div>
         </div>
+
+        <ToastViewport />
     </div>
 </template>

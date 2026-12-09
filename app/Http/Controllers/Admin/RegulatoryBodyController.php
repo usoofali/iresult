@@ -55,9 +55,14 @@ class RegulatoryBodyController extends Controller
             'primary_color' => ['required', 'string', 'max:20'],
             'is_active' => ['sometimes', 'boolean'],
             'seal_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_seal_image' => ['sometimes', 'boolean'],
         ]);
 
         $sealPath = $regulatoryBody->seal_image_path;
+        if ($request->boolean('remove_seal_image')) {
+            $sealPath = null;
+        }
+
         $uploadedSeal = $request->file('seal_image');
         if ($uploadedSeal !== null) {
             $stored = $uploadedSeal->store('seals', 'public');
@@ -82,9 +87,11 @@ class RegulatoryBodyController extends Controller
     public function destroy(RegulatoryBody $regulatoryBody): RedirectResponse
     {
         if ($regulatoryBody->programs()->exists()) {
-            return back()->withErrors([
-                'regulatory_body' => 'Cannot delete a regulatory body that already has programmes.',
-            ]);
+            $message = 'Cannot delete a regulatory body that already has programmes.';
+
+            return back()
+                ->with('error', $message)
+                ->withErrors(['regulatory_body' => $message]);
         }
 
         $regulatoryBody->delete();

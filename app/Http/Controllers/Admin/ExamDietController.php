@@ -103,9 +103,11 @@ class ExamDietController extends Controller
     public function destroy(ExamDiet $examDiet): RedirectResponse
     {
         if ($examDiet->examAttempts()->exists()) {
-            return back()->withErrors([
-                'exam_diet' => 'Cannot delete an exam diet that already has imported student attempts.',
-            ]);
+            $message = 'Cannot delete an exam diet that already has imported student attempts.';
+
+            return back()
+                ->with('error', $message)
+                ->withErrors(['exam_diet' => $message]);
         }
 
         $examDiet->delete();

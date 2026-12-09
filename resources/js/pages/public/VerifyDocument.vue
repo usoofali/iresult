@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import ToastViewport from '@/components/ToastViewport.vue';
 import { index as verifyIndex } from '@/routes/verify';
 import type { InstitutionSettings } from '@/types';
 
@@ -407,5 +408,7 @@ function submitLookup() {
                 </div>
             </div>
         </div>
+
+        <ToastViewport />
     </div>
 </template>

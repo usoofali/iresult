@@ -18,13 +18,13 @@ type PrintableStatement = {
         student: {
             exam_number: string;
             full_name: string;
-            passport_url: string | null;
         };
         regulatory_body: {
             code: string;
             name: string;
             short_name: string;
             default_exam_title: string | null;
+            seal_image_path: string | null;
         };
         program: {
             name: string;
@@ -181,7 +181,7 @@ function triggerPrint() {
                     class="relative z-10 flex flex-1 flex-col justify-between px-[8mm] py-[7mm]"
                 >
                     <div>
-                        <!-- Top Logos: Institution Logo + Nigerian Coat of Arms -->
+                        <!-- Top Logos: Institution Logo + Regulatory Body Logo -->
                         <div class="flex items-center justify-center gap-6">
                             <img
                                 :src="instFor(doc).logo_path"
@@ -189,9 +189,14 @@ function triggerPrint() {
                                 class="h-20 w-20 object-contain"
                             />
                             <img
-                                src="/coat.png"
-                                alt="Nigerian Coat of Arms"
-                                class="h-20 w-24 object-contain"
+                                v-if="
+                                    doc.snapshot.regulatory_body.seal_image_path
+                                "
+                                :src="
+                                    doc.snapshot.regulatory_body.seal_image_path
+                                "
+                                :alt="doc.snapshot.regulatory_body.short_name"
+                                class="h-20 w-20 object-contain"
                             />
                         </div>
 
@@ -209,48 +214,26 @@ function triggerPrint() {
                             </p>
                         </div>
 
-                        <!-- Title & Passport Row -->
-                        <div
-                            class="mt-6 flex items-start justify-between gap-5"
-                        >
-                            <div class="flex-1 pt-2 text-center">
-                                <p
-                                    class="inline-block border-b border-[#991b1b]/60 px-6 pb-0.5 font-script text-[42px] leading-none text-[#991b1b]"
-                                >
-                                    Statement of Result
-                                </p>
-                                <p
-                                    class="mt-2.5 text-[13px] font-extrabold tracking-wide text-[#1e293b] uppercase"
-                                >
-                                    {{
-                                        doc.snapshot.regulatory_body
-                                            .default_exam_title ||
-                                        doc.snapshot.exam_diet.title
-                                    }}
-                                </p>
-                            </div>
-
-                            <!-- Passport Box -->
-                            <div
-                                class="flex h-[34mm] w-[30mm] shrink-0 items-center justify-center overflow-hidden border border-slate-700 bg-white/90"
+                        <!-- Document Title -->
+                        <div class="mt-6 text-center">
+                            <p
+                                class="inline-block border-b border-[#991b1b]/60 px-6 pb-0.5 font-script text-[42px] leading-none text-[#991b1b]"
                             >
-                                <img
-                                    v-if="doc.snapshot.student.passport_url"
-                                    :src="doc.snapshot.student.passport_url"
-                                    :alt="doc.snapshot.student.full_name"
-                                    class="h-full w-full object-cover"
-                                />
-                                <span
-                                    v-else
-                                    class="px-2 text-center text-[9px] font-semibold text-slate-400 uppercase"
-                                >
-                                    Passport Photo
-                                </span>
-                            </div>
+                                Statement of Result
+                            </p>
+                            <p
+                                class="mt-2.5 text-[13px] font-extrabold tracking-wide text-[#1e293b] uppercase"
+                            >
+                                {{
+                                    doc.snapshot.regulatory_body
+                                        .default_exam_title ||
+                                    doc.snapshot.exam_diet.title
+                                }}
+                            </p>
                         </div>
 
                         <!-- Candidate Metadata -->
-                        <div class="mt-3 space-y-2 text-[13px]">
+                        <div class="mt-5 space-y-2 text-[13px]">
                             <div class="flex items-baseline gap-2">
                                 <span
                                     class="w-48 shrink-0 font-bold text-slate-800 uppercase"

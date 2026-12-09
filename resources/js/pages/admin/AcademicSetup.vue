@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import {
     destroy as destroyComponent,
     store as storeComponent,
+    update as updateComponent,
 } from '@/actions/App/Http/Controllers/Admin/AssessmentComponentController';
 import {
     destroy as destroyGradingSystem,
@@ -12,9 +13,15 @@ import {
 } from '@/actions/App/Http/Controllers/Admin/GradingSystemController';
 import {
     assignGradingSystem,
+    destroy as destroyProgram,
     store as storeProgram,
+    update as updateProgram,
 } from '@/actions/App/Http/Controllers/Admin/ProgramController';
-import { store as storeBody } from '@/actions/App/Http/Controllers/Admin/RegulatoryBodyController';
+import {
+    destroy as destroyBody,
+    store as storeBody,
+    update as updateBody,
+} from '@/actions/App/Http/Controllers/Admin/RegulatoryBodyController';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
 type GradingBandItem = {
@@ -80,15 +87,37 @@ const props = defineProps<{
     componentTypes: { value: string; label: string }[];
 }>();
 
-const bodyForm = useForm({
+const editingBodyId = ref<number | null>(null);
+const sealPreviewUrl = ref<string | null>(null);
+const sealInputRef = ref<HTMLInputElement | null>(null);
+const bodyForm = useForm<{
+    code: string;
+    name: string;
+    short_name: string;
+    default_exam_title: string;
+    primary_color: string;
+    seal_image: File | null;
+    remove_seal_image: boolean;
+}>({
     code: '',
     name: '',
     short_name: '',
     default_exam_title: '',
     primary_color: '#0b5030',
+    seal_image: null,
+    remove_seal_image: false,
 });
 
-const programForm = useForm({
+const editingProgramId = ref<number | null>(null);
+const programForm = useForm<{
+    regulatory_body_id: number | string;
+    name: string;
+    department_name: string;
+    cadre_code: string;
+    grading_mode: string;
+    grading_system_id: number | string;
+    pass_statuses: string;
+}>({
     regulatory_body_id: props.bodies[0]?.id ?? '',
     name: '',
     department_name: '',
@@ -219,6 +248,7 @@ function updateProgramGradingSystem(programId: number, event: Event) {
 }
 
 const activeProgramIdForComponent = ref<number | null>(null);
+const editingComponentId = ref<number | null>(null);
 const componentForm = useForm({
     program_id: 0,
     code: '',
@@ -231,46 +261,232 @@ const componentForm = useForm({
     sort_order: '1',
 });
 
+function revokeBlobPreview() {
+    if (sealPreviewUrl.value?.startsWith('blob:')) {
+        URL.revokeObjectURL(sealPreviewUrl.value);
+    }
+}
+
+function handleSealImageChange(event: Event) {
+    const target = event.target as HTMLInputElement;
+    const file = target.files?.[0] ?? null;
+
+    revokeBlobPreview();
+    bodyForm.clearErrors('seal_image');
+    bodyForm.seal_image = file;
+    bodyForm.remove_seal_image = false;
+
+    if (file) {
+        sealPreviewUrl.value = URL.createObjectURL(file);
+    } else if (editingBodyId.value !== null) {
+        sealPreviewUrl.value =
+            props.bodies.find((body) => body.id === editingBodyId.value)
+                ?.seal_image_path ?? null;
+    } else {
+        sealPreviewUrl.value = null;
+    }
+}
+
+function handleRemoveSealToggle() {
+    if (bodyForm.remove_seal_image) {
+        revokeBlobPreview();
+        bodyForm.seal_image = null;
+        if (sealInputRef.value) {
+            sealInputRef.value.value = '';
+        }
+        sealPreviewUrl.value = null;
+    } else if (editingBodyId.value !== null) {
+        sealPreviewUrl.value =
+            props.bodies.find((body) => body.id === editingBodyId.value)
+                ?.seal_image_path ?? null;
+    }
+}
+
+function startEditBody(body: BodyItem) {
+    revokeBlobPreview();
+    editingBodyId.value = body.id;
+    bodyForm.clearErrors();
+    bodyForm.code = body.code;
+    bodyForm.name = body.name;
+    bodyForm.short_name = body.short_name;
+    bodyForm.default_exam_title = body.default_exam_title ?? '';
+    bodyForm.primary_color = body.primary_color || '#0b5030';
+    bodyForm.seal_image = null;
+    bodyForm.remove_seal_image = false;
+    sealPreviewUrl.value = body.seal_image_path;
+    if (sealInputRef.value) {
+        sealInputRef.value.value = '';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetBodyForm() {
+    revokeBlobPreview();
+    editingBodyId.value = null;
+    bodyForm.reset();
+    bodyForm.primary_color = '#0b5030';
+    bodyForm.seal_image = null;
+    bodyForm.remove_seal_image = false;
+    sealPreviewUrl.value = null;
+    if (sealInputRef.value) {
+        sealInputRef.value.value = '';
+    }
+    bodyForm.clearErrors();
+}
+
 function submitBody() {
-    bodyForm.post(storeBody.url(), {
+    if (editingBodyId.value !== null) {
+        bodyForm
+            .transform((data) => ({
+                ...data,
+                _method: 'put',
+            }))
+            .post(updateBody.url(editingBodyId.value), {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => resetBodyForm(),
+            });
+
+        return;
+    }
+
+    bodyForm
+        .transform((data) => data)
+        .post(storeBody.url(), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => resetBodyForm(),
+        });
+}
+
+function removeBody(id: number) {
+    router.delete(destroyBody.url(id), {
         preserveScroll: true,
-        onSuccess: () => bodyForm.reset(),
+        onSuccess: () => {
+            if (editingBodyId.value === id) {
+                resetBodyForm();
+            }
+        },
     });
 }
 
+function startEditProgram(program: ProgramItem) {
+    editingProgramId.value = program.id;
+    programForm.clearErrors();
+    programForm.regulatory_body_id = program.regulatory_body_id;
+    programForm.name = program.name;
+    programForm.department_name = program.department_name;
+    programForm.cadre_code = program.cadre_code;
+    programForm.grading_mode = program.grading_mode;
+    programForm.grading_system_id = program.grading_system_id ?? '';
+    programForm.pass_statuses = program.pass_statuses_json.join(', ');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetProgramForm() {
+    editingProgramId.value = null;
+    programForm.reset('name', 'department_name', 'cadre_code');
+    programForm.regulatory_body_id = props.bodies[0]?.id ?? '';
+    programForm.grading_mode =
+        props.gradingModes[0]?.value ?? 'weighted_components';
+    programForm.grading_system_id =
+        props.gradingSystems.find((g) => g.is_default)?.id ??
+        props.gradingSystems[0]?.id ??
+        '';
+    programForm.pass_statuses = 'PASS, CREDIT, DISTINCTION';
+    programForm.clearErrors();
+}
+
 function submitProgram() {
+    if (editingProgramId.value !== null) {
+        programForm.put(updateProgram.url(editingProgramId.value), {
+            preserveScroll: true,
+            onSuccess: () => resetProgramForm(),
+        });
+
+        return;
+    }
+
     programForm.post(storeProgram.url(), {
         preserveScroll: true,
-        onSuccess: () =>
-            programForm.reset('name', 'department_name', 'cadre_code'),
+        onSuccess: () => resetProgramForm(),
+    });
+}
+
+function removeProgram(id: number) {
+    router.delete(destroyProgram.url(id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            if (editingProgramId.value === id) {
+                resetProgramForm();
+            }
+        },
     });
 }
 
 function openComponentModal(programId: number) {
+    editingComponentId.value = null;
     activeProgramIdForComponent.value = programId;
+    componentForm.reset(
+        'code',
+        'title',
+        'max_score',
+        'weight_pct',
+        'pass_mark',
+        'credit_unit',
+    );
     componentForm.program_id = programId;
+    componentForm.component_type = props.componentTypes[0]?.value ?? 'course';
+    componentForm.sort_order = '1';
+    componentForm.clearErrors();
+}
+
+function startEditComponent(programId: number, comp: ComponentItem) {
+    editingComponentId.value = comp.id;
+    activeProgramIdForComponent.value = programId;
+    componentForm.clearErrors();
+    componentForm.program_id = programId;
+    componentForm.code = comp.code;
+    componentForm.title = comp.title;
+    componentForm.component_type = comp.component_type;
+    componentForm.max_score = comp.max_score ?? '';
+    componentForm.weight_pct = comp.weight_pct ?? '';
+    componentForm.pass_mark = comp.pass_mark ?? '';
+    componentForm.credit_unit =
+        comp.credit_unit !== null ? String(comp.credit_unit) : '';
+    componentForm.sort_order = String(comp.sort_order ?? 1);
+}
+
+function closeComponentModal() {
+    activeProgramIdForComponent.value = null;
+    editingComponentId.value = null;
+    componentForm.clearErrors();
 }
 
 function submitComponent() {
+    if (editingComponentId.value !== null) {
+        componentForm.put(updateComponent.url(editingComponentId.value), {
+            preserveScroll: true,
+            onSuccess: () => closeComponentModal(),
+        });
+
+        return;
+    }
+
     componentForm.post(storeComponent.url(), {
         preserveScroll: true,
-        onSuccess: () => {
-            componentForm.reset(
-                'code',
-                'title',
-                'max_score',
-                'weight_pct',
-                'pass_mark',
-                'credit_unit',
-            );
-            activeProgramIdForComponent.value = null;
-        },
+        onSuccess: () => closeComponentModal(),
     });
 }
 
 function removeComponent(id: number) {
     router.delete(destroyComponent.url(id), {
         preserveScroll: true,
+        onSuccess: () => {
+            if (editingComponentId.value === id) {
+                closeComponentModal();
+            }
+        },
     });
 }
 
@@ -328,15 +544,34 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
 
         <!-- Tab 1: Regulatory Bodies -->
         <div v-if="activeTab === 'bodies'" class="space-y-6">
-            <!-- Create Regulatory Body -->
+            <!-- Create / Edit Regulatory Body -->
             <section
-                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                class="min-w-0 rounded-xl border bg-white p-4 shadow-xs sm:p-6 dark:bg-slate-900"
+                :class="
+                    editingBodyId !== null
+                        ? 'border-emerald-400 dark:border-emerald-700'
+                        : 'border-slate-200 dark:border-slate-800'
+                "
             >
-                <h2
-                    class="text-base font-semibold text-slate-900 dark:text-white"
-                >
-                    Add Regulatory Body
-                </h2>
+                <div class="flex items-center justify-between gap-2">
+                    <h2
+                        class="text-base font-semibold text-slate-900 dark:text-white"
+                    >
+                        {{
+                            editingBodyId !== null
+                                ? 'Edit Regulatory Body'
+                                : 'Add Regulatory Body'
+                        }}
+                    </h2>
+                    <button
+                        v-if="editingBodyId !== null"
+                        type="button"
+                        class="text-xs font-medium text-slate-500 hover:underline"
+                        @click="resetBodyForm"
+                    >
+                        Cancel Edit
+                    </button>
+                </div>
                 <form
                     class="mt-4 grid gap-3 sm:grid-cols-2"
                     @submit.prevent="submitBody"
@@ -414,13 +649,65 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                             class="mt-1 h-9 w-full rounded-lg border border-slate-300 p-1 dark:border-slate-700 dark:bg-slate-800"
                         />
                     </div>
+                    <div
+                        class="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:col-span-2 dark:border-slate-800 dark:bg-slate-950/40"
+                    >
+                        <img
+                            v-if="sealPreviewUrl"
+                            :src="sealPreviewUrl"
+                            :alt="bodyForm.short_name || 'Board Seal Preview'"
+                            class="h-14 w-14 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1 shadow-xs"
+                        />
+                        <div
+                            v-else
+                            class="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-700 dark:bg-slate-900"
+                        >
+                            No Logo
+                        </div>
+                        <div class="min-w-0 flex-1 space-y-1.5">
+                            <label
+                                class="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                            >
+                                Board Logo / Seal (.png, .jpg, .webp — max 2 MB)
+                            </label>
+                            <input
+                                ref="sealInputRef"
+                                type="file"
+                                accept=".png,.jpg,.jpeg,.webp"
+                                class="block w-full max-w-sm rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                @change="handleSealImageChange"
+                            />
+                            <label
+                                v-if="editingBodyId !== null"
+                                class="inline-flex items-center gap-2 text-xs text-slate-500"
+                            >
+                                <input
+                                    v-model="bodyForm.remove_seal_image"
+                                    type="checkbox"
+                                    class="h-3.5 w-3.5 rounded border-slate-300"
+                                    @change="handleRemoveSealToggle"
+                                />
+                                Remove current logo
+                            </label>
+                            <p
+                                v-if="bodyForm.errors.seal_image"
+                                class="text-xs text-red-600"
+                            >
+                                {{ bodyForm.errors.seal_image }}
+                            </p>
+                        </div>
+                    </div>
                     <div class="sm:col-span-2">
                         <button
                             type="submit"
                             :disabled="bodyForm.processing"
                             class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
                         >
-                            Create Regulatory Body
+                            {{
+                                editingBodyId !== null
+                                    ? 'Update Regulatory Body'
+                                    : 'Create Regulatory Body'
+                            }}
                         </button>
                     </div>
                 </form>
@@ -448,20 +735,40 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                             class="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-1"
                         />
                         <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span
-                                    class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
-                                    :style="{
-                                        backgroundColor: body.primary_color,
-                                    }"
-                                >
-                                    {{ body.code }}
-                                </span>
-                                <span
-                                    class="text-xs font-medium text-slate-500"
-                                >
-                                    {{ body.programs.length }} programme(s)
-                                </span>
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span
+                                        class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
+                                        :style="{
+                                            backgroundColor: body.primary_color,
+                                        }"
+                                    >
+                                        {{ body.code }}
+                                    </span>
+                                    <span
+                                        class="text-xs font-medium text-slate-500"
+                                    >
+                                        {{ body.programs.length }} programme(s)
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-2 text-xs">
+                                    <button
+                                        type="button"
+                                        class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                                        @click="startEditBody(body)"
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="font-semibold text-red-600 hover:underline"
+                                        @click="removeBody(body.id)"
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
                             </div>
                             <p
                                 class="mt-1.5 text-sm font-bold text-slate-900 dark:text-white"
@@ -482,15 +789,34 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
 
         <!-- Tab 2: Programmes & Components -->
         <div v-else-if="activeTab === 'programs'" class="space-y-6">
-            <!-- Create Programme -->
+            <!-- Create / Edit Programme -->
             <section
-                class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                class="min-w-0 rounded-xl border bg-white p-4 shadow-xs sm:p-6 dark:bg-slate-900"
+                :class="
+                    editingProgramId !== null
+                        ? 'border-emerald-400 dark:border-emerald-700'
+                        : 'border-slate-200 dark:border-slate-800'
+                "
             >
-                <h2
-                    class="text-base font-semibold text-slate-900 dark:text-white"
-                >
-                    Add Programme / Cadre
-                </h2>
+                <div class="flex items-center justify-between gap-2">
+                    <h2
+                        class="text-base font-semibold text-slate-900 dark:text-white"
+                    >
+                        {{
+                            editingProgramId !== null
+                                ? 'Edit Programme / Cadre'
+                                : 'Add Programme / Cadre'
+                        }}
+                    </h2>
+                    <button
+                        v-if="editingProgramId !== null"
+                        type="button"
+                        class="text-xs font-medium text-slate-500 hover:underline"
+                        @click="resetProgramForm"
+                    >
+                        Cancel Edit
+                    </button>
+                </div>
                 <form
                     class="mt-4 grid gap-3 sm:grid-cols-2"
                     @submit.prevent="submitProgram"
@@ -504,7 +830,8 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                         <select
                             v-model="programForm.regulatory_body_id"
                             required
-                            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            :disabled="editingProgramId !== null"
+                            class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800"
                         >
                             <option
                                 v-for="body in bodies"
@@ -621,7 +948,11 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                             :disabled="programForm.processing"
                             class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60"
                         >
-                            Create Programme
+                            {{
+                                editingProgramId !== null
+                                    ? 'Update Programme'
+                                    : 'Create Programme'
+                            }}
                         </button>
                     </div>
                 </form>
@@ -732,6 +1063,20 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                                     </select>
                                     <button
                                         type="button"
+                                        class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                        @click="startEditProgram(program)"
+                                    >
+                                        Edit Programme
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-900"
+                                        @click="removeProgram(program.id)"
+                                    >
+                                        Delete
+                                    </button>
+                                    <button
+                                        type="button"
                                         class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
                                         @click="openComponentModal(program.id)"
                                     >
@@ -746,24 +1091,49 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                                 "
                                 class="mt-4 rounded-lg border border-emerald-200 bg-white p-4 dark:border-emerald-900 dark:bg-slate-900"
                             >
+                                <p
+                                    class="mb-2 text-xs font-bold text-slate-700 dark:text-slate-200"
+                                >
+                                    {{
+                                        editingComponentId !== null
+                                            ? 'Edit Assessment Component'
+                                            : 'Add Assessment Component'
+                                    }}
+                                </p>
                                 <form
                                     class="grid gap-3 sm:grid-cols-4"
                                     @submit.prevent="submitComponent"
                                 >
-                                    <input
-                                        v-model="componentForm.code"
-                                        type="text"
-                                        placeholder="Code (e.g. MLT 101)"
-                                        required
-                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                    />
-                                    <input
-                                        v-model="componentForm.title"
-                                        type="text"
-                                        placeholder="Component Title"
-                                        required
-                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-                                    />
+                                    <div class="min-w-0">
+                                        <input
+                                            v-model="componentForm.code"
+                                            type="text"
+                                            placeholder="Code (e.g. MLT 101)"
+                                            required
+                                            class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                        />
+                                        <p
+                                            v-if="componentForm.errors.code"
+                                            class="mt-1 text-[11px] text-red-600"
+                                        >
+                                            {{ componentForm.errors.code }}
+                                        </p>
+                                    </div>
+                                    <div class="min-w-0 sm:col-span-2">
+                                        <input
+                                            v-model="componentForm.title"
+                                            type="text"
+                                            placeholder="Component Title"
+                                            required
+                                            class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                        />
+                                        <p
+                                            v-if="componentForm.errors.title"
+                                            class="mt-1 text-[11px] text-red-600"
+                                        >
+                                            {{ componentForm.errors.title }}
+                                        </p>
+                                    </div>
                                     <select
                                         v-model="componentForm.component_type"
                                         class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
@@ -797,12 +1167,20 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                                         placeholder="Weight %"
                                         class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
                                     />
-                                    <input
-                                        v-model="componentForm.credit_unit"
-                                        type="number"
-                                        placeholder="Credit Unit"
-                                        class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-                                    />
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <input
+                                            v-model="componentForm.credit_unit"
+                                            type="number"
+                                            placeholder="Unit"
+                                            class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                        />
+                                        <input
+                                            v-model="componentForm.sort_order"
+                                            type="number"
+                                            placeholder="Order"
+                                            class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                                        />
+                                    </div>
                                     <div
                                         class="flex items-center gap-2 sm:col-span-4"
                                     >
@@ -811,15 +1189,16 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                                             :disabled="componentForm.processing"
                                             class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-white"
                                         >
-                                            Save Component
+                                            {{
+                                                editingComponentId !== null
+                                                    ? 'Update Component'
+                                                    : 'Save Component'
+                                            }}
                                         </button>
                                         <button
                                             type="button"
                                             class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                                            @click="
-                                                activeProgramIdForComponent =
-                                                    null
-                                            "
+                                            @click="closeComponentModal"
                                         >
                                             Cancel
                                         </button>
@@ -878,10 +1257,24 @@ const activeTab = ref<'bodies' | 'programs' | 'grading'>('bodies');
                                             <td class="py-1.5 pr-3">
                                                 {{ comp.credit_unit ?? '—' }}
                                             </td>
-                                            <td class="py-1.5 text-right">
+                                            <td
+                                                class="space-x-2 py-1.5 text-right whitespace-nowrap"
+                                            >
                                                 <button
                                                     type="button"
-                                                    class="text-red-600 hover:underline"
+                                                    class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                                                    @click="
+                                                        startEditComponent(
+                                                            program.id,
+                                                            comp,
+                                                        )
+                                                    "
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="font-semibold text-red-600 hover:underline"
                                                     @click="
                                                         removeComponent(comp.id)
                                                     "

@@ -12,7 +12,8 @@ import { index as resultImportsIndex } from '@/routes/admin/result-imports';
 import { edit as settingsEdit } from '@/routes/admin/settings';
 import { index as studentsIndex } from '@/routes/admin/students';
 import { index as verifyIndex } from '@/routes/verify';
-import type { Auth, FlashMessages, InstitutionSettings } from '@/types';
+import ToastViewport from '@/components/ToastViewport.vue';
+import type { Auth, InstitutionSettings } from '@/types';
 
 defineProps<{
     title: string;
@@ -21,13 +22,10 @@ defineProps<{
 
 const page = usePage<{
     auth: Auth;
-    flash?: FlashMessages;
     institution: InstitutionSettings;
 }>();
 const user = computed(() => page.props.auth.user);
 const institution = computed(() => page.props.institution);
-const flashSuccess = computed(() => page.props.flash?.success);
-const flashError = computed(() => page.props.flash?.error);
 const mobileNavOpen = ref(false);
 
 const navItems = computed(() => {
@@ -221,20 +219,6 @@ const navItems = computed(() => {
                 </div>
             </div>
 
-            <div
-                v-if="flashSuccess"
-                class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 print:hidden"
-            >
-                {{ flashSuccess }}
-            </div>
-
-            <div
-                v-if="flashError"
-                class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200 print:hidden"
-            >
-                {{ flashError }}
-            </div>
-
             <slot />
         </main>
 
@@ -264,5 +248,7 @@ const navItems = computed(() => {
                 </div>
             </div>
         </footer>
+
+        <ToastViewport />
     </div>
 </template>

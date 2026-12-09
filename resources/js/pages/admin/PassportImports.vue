@@ -6,6 +6,7 @@ import {
     uploadChunk,
 } from '@/actions/App/Http/Controllers/Admin/PassportImportController';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { toastError } from '@/lib/toast';
 
 type PassportReport = {
     processed_images: number;
@@ -150,6 +151,7 @@ async function submitChunkedArchive(file: File) {
                 }
 
                 uploadError.value = message;
+                toastError(message, 'Upload Failed');
                 chunkPhase.value = 'idle';
 
                 return;
@@ -158,8 +160,10 @@ async function submitChunkedArchive(file: File) {
             chunkProgress.value = { uploaded: index + 1, total: totalChunks };
         }
     } catch {
-        uploadError.value =
+        const message =
             'Network interruption while uploading archive. Please check your connection and retry.';
+        uploadError.value = message;
+        toastError(message, 'Upload Failed');
         chunkPhase.value = 'idle';
 
         return;
@@ -193,13 +197,17 @@ function submitZip() {
     uploadError.value = null;
 
     if (!form.archive) {
-        uploadError.value = 'Please choose a .zip archive to upload.';
+        const message = 'Please choose a .zip archive to upload.';
+        uploadError.value = message;
+        toastError(message);
 
         return;
     }
 
     if (form.archive.size > props.uploadConfig.max_archive_bytes) {
-        uploadError.value = `Selected ZIP (${(form.archive.size / (1024 * 1024)).toFixed(1)} MB) exceeds the ${maxArchiveMb.value} MB limit.`;
+        const message = `Selected ZIP (${(form.archive.size / (1024 * 1024)).toFixed(1)} MB) exceeds the ${maxArchiveMb.value} MB limit.`;
+        uploadError.value = message;
+        toastError(message);
 
         return;
     }

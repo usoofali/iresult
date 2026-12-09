@@ -25,3 +25,67 @@
         max-width: 100%;
     }
 }
+
+.toast-popover-layer {
+    position: fixed;
+    inset: 1rem 1rem auto auto;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    width: min(24rem, calc(100vw - 2rem));
+    max-width: calc(100vw - 2rem);
+    background: transparent;
+    color: inherit;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.toast-popover-layer[popover]:not(:popover-open):not(.\:popover-open) {
+    display: none;
+}
+
+.toast-popover-layer[popover]:is(:popover-open, .\:popover-open) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+@media print {
+    .toast-popover-layer {
+        display: none !important;
+    }
+}
+
+.toast-card {
+    pointer-events: auto;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+        opacity 0.2s ease-out,
+        transform 0.2s ease-out;
+    transition-behavior: allow-discrete;
+}
+
+@starting-style {
+    .toast-card {
+        opacity: 0;
+        transform: translateY(-0.5rem) scale(0.98);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-card {
+        transition: none;
+    }
+
+    @starting-style {
+        .toast-card {
+            opacity: 1;
+            transform: none;
+        }
+    }
+}
