@@ -222,3 +222,125 @@ test('preview rejects exam diet from a different regulatory body', function (): 
         ])
         ->assertSessionHasErrors('exam_diet_id');
 });
+
+test('admin can import status-only programme results with stacked headers, exam/index alias, and numeric scores', function (): void {
+    $admin = User::factory()->admin()->create();
+    $body = RegulatoryBody::factory()->create(['code' => 'PCN']);
+    $program = Program::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'name' => 'Pharmacy Technician',
+        'cadre_code' => 'PT',
+        'grading_mode' => GradingMode::StatusOnlyCourses,
+        'pass_statuses_json' => ['PASS'],
+    ]);
+
+    foreach (['ENG', 'AUM', 'PTP', 'ANA', 'BDT', 'PHC'] as $idx => $code) {
+        AssessmentComponent::factory()->create([
+            'program_id' => $program->id,
+            'code' => $code,
+            'component_type' => ComponentType::Course,
+            'sort_order' => $idx + 1,
+        ]);
+    }
+
+    $diet = ExamDiet::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'program_id' => $program->id,
+        'exam_year' => 2023,
+        'exam_type' => ExamType::Regular,
+    ]);
+
+    $csvContent = "\xEF\xBB\xBF".implode("\n", [
+        'S/N,Exam/Index,Names of Candidate,,ENG,AUM,PTP,ANA,BDT,PHC,Remarks,',
+        'S/N,Index Number,Candidate Name,Program,ENG,AUM,PTP,ANA,BDT,PHC,Remark,Resit Subjects',
+        '1,PCN/PT/023/COM/01,ABDULKARIM BELLO,Pharmacy Technician,54,59,62,51,53,51,PASS,PASS',
+        '7,PCN/PT/023/COM/07,AKIYESI MARY,Pharmacy Technician,59,52,55,42,51,53,RESIT ANA,RESIT ANA',
+        '10,PCN/PT/023/COM/10,BASHIR ABDULLAHI,Pharmacy Technician,39,39,54,39,43,43,REPEAT,REPEAT',
+    ]);
+
+    $file = UploadedFile::fake()->createWithContent('pt-2023.csv', $csvContent);
+
+    $this->actingAs($admin)
+        ->post(route('admin.result-imports.preview'), [
+            'program_id' => $program->id,
+            'exam_diet_id' => $diet->id,
+            'file' => $file,
+        ])
+        ->assertRedirect(route('admin.result-imports.index'));
+
+    $preview = session('import_preview');
+    expect($preview)->not->toBeNull();
+    expect($preview['summary']['total_rows'])->toBe(3);
+    expect($preview['summary']['valid_rows'])->toBe(3);
+    expect($preview['summary']['error_count'])->toBe(0);
+    expect($preview['summary']['passed_count'])->toBe(1);
+    expect($preview['summary']['non_passed_count'])->toBe(2);
+
+    $this->actingAs($admin)
+        ->post(route('admin.result-imports.commit'), [
+            'token' => $preview['token'],
+        ])
+        ->assertRedirect(route('admin.result-imports.index'))
+        ->assertSessionHas('success');
+
+    $passedAttempt = Student::query()->where('exam_number', 'PCN/PT/023/COM/01')->firstOrFail()->examAttempts()->firstOrFail();
+    expect($passedAttempt->is_passed)->toBeTrue();
+    expect($passedAttempt->overall_status)->toBe('PASS');
+
+    $resitStudent = Student::query()->where('exam_number', 'PCN/PT/023/COM/07')->firstOrFail();
+    $resitAttempt = $resitStudent->examAttempts()->with('componentResults.component')->firstOrFail();
+    expect($resitAttempt->is_passed)->toBeFalse();
+    expect($resitAttempt->overall_status)->toBe('RESIT');
+    $anaResult = $resitAttempt->componentResults->firstWhere('component.code', 'ANA');
+    expect((float) $anaResult?->raw_score)->toBe(42.0);
+    expect($anaResult?->status)->toBe('RESIT');
+
+    $repeatStudent = Student::query()->where('exam_number', 'PCN/PT/023/COM/10')->firstOrFail();
+    $repeatAttempt = $repeatStudent->examAttempts()->with('componentResults.component')->firstOrFail();
+    expect($repeatAttempt->overall_status)->toBe('REPEAT');
+    $engResult = $repeatAttempt->componentResults->firstWhere('component.code', 'ENG');
+    expect($engResult?->status)->toBe('REPEAT');
+    $ptpResult = $repeatAttempt->componentResults->firstWhere('component.code', 'PTP');
+    expect($ptpResult?->status)->toBe('PASS');
+});
+
+test('admin can preview CSV using Exam/Index and Names of Candidate as the sole header row', function (): void {
+    $admin = User::factory()->admin()->create();
+    $body = RegulatoryBody::factory()->create(['code' => 'PCN']);
+    $program = Program::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'cadre_code' => 'PT',
+        'grading_mode' => GradingMode::StatusOnlyCourses,
+        'pass_statuses_json' => ['PASS'],
+    ]);
+    AssessmentComponent::factory()->create([
+        'program_id' => $program->id,
+        'code' => 'ENG',
+        'component_type' => ComponentType::Course,
+        'sort_order' => 1,
+    ]);
+    $diet = ExamDiet::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'program_id' => $program->id,
+        'exam_year' => 2023,
+    ]);
+
+    $csvContent = implode("\n", [
+        'S/N,Exam/Index,Names of Candidate,ENG,Remarks',
+        '1,PCN/PT/023/COM/99,TEST CANDIDATE,55,PASS',
+    ]);
+
+    $file = UploadedFile::fake()->createWithContent('single-header.csv', $csvContent);
+
+    $this->actingAs($admin)
+        ->post(route('admin.result-imports.preview'), [
+            'program_id' => $program->id,
+            'exam_diet_id' => $diet->id,
+            'file' => $file,
+        ])
+        ->assertRedirect(route('admin.result-imports.index'));
+
+    $preview = session('import_preview');
+    expect($preview['summary']['valid_rows'])->toBe(1);
+    expect($preview['summary']['passed_count'])->toBe(1);
+});

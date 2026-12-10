@@ -125,28 +125,46 @@ class ResultImportService
         $program->loadMissing(['regulatoryBody', 'assessmentComponents']);
         $parsed = $this->reader->read($file);
 
-        $headerIndexMap = $this->buildHeaderIndexMap($parsed['headers']);
         $components = $program->assessmentComponents;
 
         if ($components->isEmpty()) {
             throw new RuntimeException("Program [{$program->name}] has no assessment components configured yet.");
         }
 
-        $examNumberCol = $this->findHeaderColumn($headerIndexMap, [
+        $examNumberCandidates = [
             'exam number',
             'index number',
             'index number (him/)',
+            'exam/index',
+            'exam / index',
+            'exam/index number',
             'candidate number',
             'exam no',
             'index no',
-        ]);
-        $nameCol = $this->findHeaderColumn($headerIndexMap, [
+        ];
+        $nameCandidates = [
             'candidates name',
             'candidate name',
+            'candidate names',
+            'names of candidate',
+            'name of candidate',
             'name',
             'student name',
             'full name',
-        ]);
+        ];
+
+        $resolvedHeader = $this->resolveHeadersAndRows(
+            $parsed['headers'],
+            $parsed['rows'],
+            $examNumberCandidates,
+            $nameCandidates,
+        );
+        $headerIndexMap = $resolvedHeader['header_map'];
+        $dataRows = $resolvedHeader['rows'];
+        $firstDataLineNumber = $resolvedHeader['first_data_line'];
+
+        $examNumberCol = $this->findHeaderColumn($headerIndexMap, $examNumberCandidates);
+        $nameCol = $this->findHeaderColumn($headerIndexMap, $nameCandidates);
 
         if ($examNumberCol === null || $nameCol === null) {
             throw new RuntimeException('Spreadsheet must contain Exam/Index Number and Candidate Name columns.');
@@ -165,8 +183,8 @@ class ResultImportService
         $passedCount = 0;
         $nonPassedCount = 0;
 
-        foreach ($parsed['rows'] as $rowOffset => $row) {
-            $lineNumber = $rowOffset + 2;
+        foreach ($dataRows as $rowOffset => $row) {
+            $lineNumber = $firstDataLineNumber + $rowOffset;
             $rawExamNumber = $row[$examNumberCol] ?? '';
             $examNumber = Student::normalizeExamNumber($rawExamNumber);
             $fullName = trim($row[$nameCol] ?? '');
@@ -226,7 +244,7 @@ class ResultImportService
         return [
             'token' => $token,
             'summary' => [
-                'total_rows' => count($parsed['rows']),
+                'total_rows' => count($dataRows),
                 'valid_rows' => count($stagedRows),
                 'new_students' => $newStudents,
                 'existing_students' => $existingStudents,
@@ -445,21 +463,39 @@ class ResultImportService
                     'custom_remark' => $status,
                 ];
             } else {
-                // Status-only courses
-                $upperCell = strtoupper($cellValue !== '' ? $cellValue : 'PASS');
-                $status = $upperCell;
-                if ($status !== 'PASS') {
-                    $failedCodes[] = $component->code;
-                }
+                // Status-only courses (accept numeric scores or status labels like PASS/RESIT)
+                if (is_numeric($cellValue)) {
+                    $score = (float) $cellValue;
+                    $passMark = $component->pass_mark !== null ? (float) $component->pass_mark : 50.0;
+                    $status = $score < $passMark ? 'RESIT' : 'PASS';
+                    if ($status !== 'PASS') {
+                        $failedCodes[] = $component->code;
+                    }
 
-                $componentResults[] = [
-                    'component_id' => $component->id,
-                    'raw_score' => null,
-                    'weighted_pct' => null,
-                    'grade' => null,
-                    'status' => $status,
-                    'custom_remark' => $status,
-                ];
+                    $componentResults[] = [
+                        'component_id' => $component->id,
+                        'raw_score' => $score,
+                        'weighted_pct' => null,
+                        'grade' => null,
+                        'status' => $status,
+                        'custom_remark' => $status,
+                    ];
+                } else {
+                    $upperCell = strtoupper($cellValue !== '' ? $cellValue : 'PASS');
+                    $status = $upperCell;
+                    if ($status !== 'PASS') {
+                        $failedCodes[] = $component->code;
+                    }
+
+                    $componentResults[] = [
+                        'component_id' => $component->id,
+                        'raw_score' => null,
+                        'weighted_pct' => null,
+                        'grade' => null,
+                        'status' => $status,
+                        'custom_remark' => $status,
+                    ];
+                }
             }
         }
 
@@ -610,6 +646,58 @@ class ResultImportService
     }
 
     /**
+     * Detect the effective header row across stacked/title rows and slice the following data rows.
+     *
+     * @param  list<string>  $initialHeaders
+     * @param  list<list<string>>  $initialRows
+     * @param  list<string>  $examNumberCandidates
+     * @param  list<string>  $nameCandidates
+     * @return array{header_map: array<string, int>, rows: list<list<string>>, first_data_line: int}
+     */
+    private function resolveHeadersAndRows(
+        array $initialHeaders,
+        array $initialRows,
+        array $examNumberCandidates,
+        array $nameCandidates,
+    ): array {
+        $candidateRows = [$initialHeaders, ...$initialRows];
+        $selectedHeaderIndex = null;
+        $selectedHeaderMap = [];
+        $scanLimit = min(count($candidateRows), 6);
+
+        for ($index = 0; $index < $scanLimit; $index++) {
+            $map = $this->buildHeaderIndexMap($candidateRows[$index]);
+            $hasExamCol = $this->findHeaderColumn($map, $examNumberCandidates) !== null;
+            $hasNameCol = $this->findHeaderColumn($map, $nameCandidates) !== null;
+
+            if ($hasExamCol && $hasNameCol) {
+                $selectedHeaderIndex = $index;
+                $selectedHeaderMap = $map;
+
+                continue;
+            }
+
+            if ($selectedHeaderIndex !== null) {
+                break;
+            }
+        }
+
+        if ($selectedHeaderIndex === null) {
+            return [
+                'header_map' => $this->buildHeaderIndexMap($initialHeaders),
+                'rows' => $initialRows,
+                'first_data_line' => 2,
+            ];
+        }
+
+        return [
+            'header_map' => $selectedHeaderMap,
+            'rows' => array_slice($candidateRows, $selectedHeaderIndex + 1),
+            'first_data_line' => $selectedHeaderIndex + 2,
+        ];
+    }
+
+    /**
      * @param  list<string>  $headers
      * @return array<string, int>
      */
@@ -617,7 +705,8 @@ class ResultImportService
     {
         $map = [];
         foreach ($headers as $index => $header) {
-            $normalized = strtolower(trim((string) preg_replace('/\s+/', ' ', $header)));
+            $clean = (string) preg_replace('/^\xEF\xBB\xBF/', '', $header);
+            $normalized = strtolower(trim((string) preg_replace('/\s+/', ' ', $clean)));
             if ($normalized !== '') {
                 $map[$normalized] = $index;
             }
