@@ -289,7 +289,6 @@ test('qualifying statement printing requires matric number, graduation session, 
             ->where('documents.0.snapshot.qualifying.classification', 'Distinction')
         );
     $single->assertSee('School Qualifying Examinations Result');
-    $single->assertSee('CSHT/MLT/23/010');
     $single->assertSee('Distinction');
 
     // Batch PRG printing works and increments print count cleanly
@@ -300,9 +299,13 @@ test('qualifying statement printing requires matric number, graduation session, 
             'issued_date' => '2026-12-08',
         ]);
 
-    $batchResponse->assertOk();
-    $batchResponse->assertSee('CSHT/MLT/23/010');
-    $batchResponse->assertSee('CSHT/MLT/23/011');
+    $batchResponse->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/PrintQualifyingStatements')
+            ->has('documents', 2)
+            ->where('documents.0.snapshot.student.matric_number', 'CSHT/MLT/23/010')
+            ->where('documents.1.snapshot.student.matric_number', 'CSHT/MLT/23/011')
+        );
 
     $issuedOne = IssuedDocument::query()
         ->where('student_id', $passedOne->id)
@@ -315,8 +318,12 @@ test('qualifying statement printing requires matric number, graduation session, 
     // Public QR verification works without login
     auth()->logout();
     $verify = $this->get(route('verify.show', $issuedOne->verification_token));
-    $verify->assertOk();
+    $verify->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('public/VerifyDocument')
+            ->where('verified', true)
+            ->where('document.snapshot.student.matric_number', 'CSHT/MLT/23/010')
+        );
     $verify->assertSee('School Qualifying Examinations Result');
-    $verify->assertSee('CSHT/MLT/23/010');
     $verify->assertSee('Distinction');
 });
