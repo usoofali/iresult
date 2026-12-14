@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\OfficialDocumentController;
 use App\Http\Controllers\Admin\PassportImportController;
 use App\Http\Controllers\Admin\ProgramController;
 use App\Http\Controllers\Admin\RegulatoryBodyController;
+use App\Http\Controllers\Admin\ResultController;
 use App\Http\Controllers\Admin\ResultImportController;
 use App\Http\Controllers\Admin\ResultPinController;
 use App\Http\Controllers\Admin\StudentController;
@@ -72,6 +73,10 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/result-imports/template/{program}', [ResultImportController::class, 'template'])->name('result-imports.template');
         Route::post('/result-imports/preview', [ResultImportController::class, 'preview'])->name('result-imports.preview');
         Route::post('/result-imports/commit', [ResultImportController::class, 'commit'])->name('result-imports.commit');
+
+        // Results Explorer & Editor
+        Route::get('/results', [ResultController::class, 'index'])->name('results.index');
+        Route::put('/results/{attempt}', [ResultController::class, 'update'])->name('results.update');
 
         // Bulk Passport ZIP Upload
         Route::get('/passport-imports', [PassportImportController::class, 'index'])->name('passport-imports.index');

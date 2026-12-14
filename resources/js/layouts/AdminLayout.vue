@@ -9,6 +9,7 @@ import { index as examDietsIndex } from '@/routes/admin/exam-diets';
 import { index as passportImportsIndex } from '@/routes/admin/passport-imports';
 import { index as pinsIndex } from '@/routes/admin/pins';
 import { index as resultImportsIndex } from '@/routes/admin/result-imports';
+import { index as resultsIndex } from '@/routes/admin/results';
 import { edit as settingsEdit } from '@/routes/admin/settings';
 import { index as studentsIndex } from '@/routes/admin/students';
 import { index as verifyIndex } from '@/routes/verify';
@@ -49,6 +50,14 @@ const navItems = computed(() => {
             label: 'Result Imports',
             href: resultImportsIndex.url(),
             active: page.url.startsWith('/admin/result-imports'),
+        },
+        {
+            label: 'Results',
+            href: resultsIndex.url(),
+            active:
+                page.url === '/admin/results' ||
+                page.url.startsWith('/admin/results?') ||
+                page.url.startsWith('/admin/results/'),
         },
         {
             label: 'Passport ZIP',
