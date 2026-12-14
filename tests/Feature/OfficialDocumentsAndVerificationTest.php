@@ -8,6 +8,7 @@ use App\Models\StudentExamAttempt;
 use App\Models\User;
 use App\Services\QrCodeSvgService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
@@ -192,11 +193,14 @@ test('public qr verification endpoint verifies authentic documents without login
     $student->update(['passport_path' => 'passports/MLSCN251234.jpg']);
 
     $verifyResponse = $this->get(route('verify.show', $doc->verification_token));
-    $verifyResponse->assertOk();
-    $verifyResponse->assertSee('HALIMATU NASIR SULAIMAN');
-    $verifyResponse->assertSee('MLSCN/25/1234');
-    $verifyResponse->assertSee('/storage/passports/MLSCN251234.jpg');
-    $verifyResponse->assertSee('Authentic Official Document Verified');
+    $verifyResponse->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('public/VerifyDocument')
+            ->where('verified', true)
+            ->where('document.snapshot.student.full_name', 'HALIMATU NASIR SULAIMAN')
+            ->where('document.snapshot.student.exam_number', 'MLSCN/25/1234')
+            ->where('document.passport_url', '/storage/passports/MLSCN251234.jpg')
+        );
 
     // Public /verify index & query lookup
     $this->get(route('verify.index'))->assertOk();
@@ -205,8 +209,13 @@ test('public qr verification endpoint verifies authentic documents without login
 
     // Unknown token
     $invalidResponse = $this->get(route('verify.show', 'NONEXISTENT-TOKEN-123'));
-    $invalidResponse->assertOk();
-    $invalidResponse->assertSee('Invalid or Unrecognized Verification Token');
+    $invalidResponse->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('public/VerifyDocument')
+            ->where('verified', false)
+            ->where('searched', true)
+            ->where('document', null)
+        );
 });
 
 test('official documents index filters candidates by selected exam diet and passes diet metadata', function (): void {
