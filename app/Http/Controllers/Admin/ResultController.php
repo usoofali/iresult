@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\GradingMode;
 use App\Http\Controllers\Controller;
 use App\Models\ExamDiet;
 use App\Models\Program;
@@ -15,19 +16,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ResultController extends Controller
 {
     public function index(Request $request): Response
     {
-        $bodyId = $request->integer('regulatory_body_id');
-        $programId = $request->integer('program_id');
-        $dietId = $request->integer('exam_diet_id');
-        $status = $request->string('status', 'all')->toString();
-        if (! in_array($status, ['all', 'passed', 'non_passed'], true)) {
-            $status = 'all';
-        }
-        $search = $request->string('search')->trim()->toString();
+        $filters = $this->extractFilters($request);
 
         $bodies = RegulatoryBody::query()->orderBy('code')->get(['id', 'code', 'name']);
         $programs = Program::query()
@@ -39,31 +34,7 @@ class ResultController extends Controller
             ->orderBy('title')
             ->get(['id', 'regulatory_body_id', 'program_id', 'title', 'exam_year', 'exam_type']);
 
-        $attempts = StudentExamAttempt::query()
-            ->with([
-                'student:id,program_id,exam_number,matric_number,full_name',
-                'student.program:id,regulatory_body_id,name,cadre_code,grading_mode,pass_statuses_json',
-                'student.program.regulatoryBody:id,code,short_name',
-                'student.program.assessmentComponents:id,program_id,code,title,component_type,max_score,weight_pct,pass_mark,credit_unit,sort_order',
-                'examDiet:id,regulatory_body_id,program_id,title,exam_year,exam_type',
-                'componentResults.component:id,code,title,component_type,max_score,weight_pct,pass_mark,credit_unit,sort_order',
-            ])
-            ->when($bodyId > 0, function (Builder $q) use ($bodyId): void {
-                $q->whereHas('examDiet', fn (Builder $dietQ): Builder => $dietQ->where('regulatory_body_id', $bodyId));
-            })
-            ->when($programId > 0, function (Builder $q) use ($programId): void {
-                $q->whereHas('student', fn (Builder $studentQ): Builder => $studentQ->where('program_id', $programId));
-            })
-            ->when($dietId > 0, fn (Builder $q): Builder => $q->where('exam_diet_id', $dietId))
-            ->when($status === 'passed', fn (Builder $q): Builder => $q->where('is_passed', true))
-            ->when($status === 'non_passed', fn (Builder $q): Builder => $q->where('is_passed', false))
-            ->when($search !== '', function (Builder $q) use ($search): void {
-                $q->whereHas('student', function (Builder $studentQ) use ($search): void {
-                    $studentQ->where('exam_number', 'like', "%{$search}%")
-                        ->orWhere('matric_number', 'like', "%{$search}%")
-                        ->orWhere('full_name', 'like', "%{$search}%");
-                });
-            })
+        $attempts = $this->buildFilteredAttemptsQuery($filters)
             ->orderByDesc('id')
             ->paginate(30)
             ->withQueryString()
@@ -142,13 +113,122 @@ class ResultController extends Controller
             'bodies' => $bodies,
             'programs' => $programs,
             'diets' => $diets,
-            'filters' => [
-                'regulatory_body_id' => $bodyId > 0 ? $bodyId : null,
-                'program_id' => $programId > 0 ? $programId : null,
-                'exam_diet_id' => $dietId > 0 ? $dietId : null,
-                'status' => $status,
-                'search' => $search !== '' ? $search : null,
-            ],
+            'filters' => $filters,
+        ]);
+    }
+
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        $filters = $this->extractFilters($request);
+
+        $attempts = $this->buildFilteredAttemptsQuery($filters)
+            ->orderBy('id')
+            ->get();
+
+        /** @var list<string> $componentHeaders */
+        $componentHeaders = [];
+        foreach ($attempts as $attempt) {
+            $configured = $attempt->student?->program->assessmentComponents ?? collect();
+            foreach ($configured as $component) {
+                $code = strtoupper(trim($component->code));
+                if ($code !== '' && ! in_array($code, $componentHeaders, true)) {
+                    $componentHeaders[] = $code;
+                }
+            }
+        }
+
+        $filename = 'results-export-'.now()->format('Ymd-His').'.csv';
+
+        return response()->streamDownload(function () use ($attempts, $componentHeaders): void {
+            $handle = fopen('php://output', 'w');
+            if ($handle === false) {
+                return;
+            }
+
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'S/N',
+                'Exam Number',
+                'Matric Number',
+                'Candidate Name',
+                'Regulatory Body',
+                'Programme',
+                'Exam Diet',
+                'Exam Year',
+                'Exam Type',
+                'Attempt No.',
+                ...$componentHeaders,
+                'Sub Total',
+                'Sub Total %',
+                'Total %',
+                'Overall Status',
+                'Overall Remark',
+                'Referred / Carryover Items',
+                'Eligible for Official Print',
+            ]);
+
+            foreach ($attempts as $index => $attempt) {
+                $student = $attempt->student;
+                $program = $student?->program;
+                $body = $program?->regulatoryBody;
+                $diet = $attempt->examDiet;
+                $gradingMode = $program->grading_mode ?? GradingMode::WeightedComponents;
+
+                $resultsByCode = [];
+                foreach ($attempt->componentResults as $res) {
+                    $compCode = strtoupper(trim($res->component->code ?? ''));
+                    if ($compCode !== '') {
+                        $resultsByCode[$compCode] = $res;
+                    }
+                }
+
+                $componentCells = [];
+                foreach ($componentHeaders as $code) {
+                    $res = $resultsByCode[$code] ?? null;
+                    if ($res === null) {
+                        $componentCells[] = '';
+
+                        continue;
+                    }
+
+                    if ($gradingMode === GradingMode::ScoredGradedCourses) {
+                        $score = $res->raw_score !== null ? (string) round((float) $res->raw_score) : '';
+                        $componentCells[] = $res->grade !== null && $res->grade !== ''
+                            ? trim("{$score} ({$res->grade})")
+                            : ($score !== '' ? $score : $res->status);
+                    } elseif ($res->raw_score !== null) {
+                        $componentCells[] = rtrim(rtrim(number_format((float) $res->raw_score, 2, '.', ''), '0'), '.');
+                    } else {
+                        $componentCells[] = $res->status;
+                    }
+                }
+
+                fputcsv($handle, [
+                    $index + 1,
+                    $student->exam_number ?? '',
+                    $student->matric_number ?? '',
+                    $student->full_name ?? '',
+                    $body->code ?? '',
+                    $program->name ?? '',
+                    $diet->title ?? '',
+                    $diet?->exam_year !== null ? (string) $diet->exam_year : '',
+                    $diet?->exam_type->value ?? '',
+                    $attempt->attempt_number,
+                    ...$componentCells,
+                    $attempt->sub_total !== null ? (string) $attempt->sub_total : '',
+                    $attempt->sub_total_pct !== null ? (string) $attempt->sub_total_pct : '',
+                    $attempt->total_pct !== null ? (string) $attempt->total_pct : '',
+                    $attempt->overall_status,
+                    $attempt->overall_remark ?? '',
+                    $attempt->referred_or_carryover_items ?? '',
+                    $attempt->is_passed ? 'Yes' : 'No',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 
@@ -267,5 +347,79 @@ class ResultController extends Controller
         $dietTitle = $attempt->examDiet->title ?? 'Exam Diet';
 
         return back()->with('success', "Updated result for {$student->exam_number} ({$dietTitle}).");
+    }
+
+    /**
+     * @return array{
+     *     regulatory_body_id: int|null,
+     *     program_id: int|null,
+     *     exam_diet_id: int|null,
+     *     status: string,
+     *     search: string|null
+     * }
+     */
+    private function extractFilters(Request $request): array
+    {
+        $bodyId = $request->integer('regulatory_body_id');
+        $programId = $request->integer('program_id');
+        $dietId = $request->integer('exam_diet_id');
+        $status = $request->string('status', 'all')->toString();
+        if (! in_array($status, ['all', 'passed', 'non_passed'], true)) {
+            $status = 'all';
+        }
+        $search = $request->string('search')->trim()->toString();
+
+        return [
+            'regulatory_body_id' => $bodyId > 0 ? $bodyId : null,
+            'program_id' => $programId > 0 ? $programId : null,
+            'exam_diet_id' => $dietId > 0 ? $dietId : null,
+            'status' => $status,
+            'search' => $search !== '' ? $search : null,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     regulatory_body_id: int|null,
+     *     program_id: int|null,
+     *     exam_diet_id: int|null,
+     *     status: string,
+     *     search: string|null
+     * }  $filters
+     * @return Builder<StudentExamAttempt>
+     */
+    private function buildFilteredAttemptsQuery(array $filters): Builder
+    {
+        $bodyId = $filters['regulatory_body_id'];
+        $programId = $filters['program_id'];
+        $dietId = $filters['exam_diet_id'];
+        $status = $filters['status'];
+        $search = $filters['search'];
+
+        return StudentExamAttempt::query()
+            ->with([
+                'student:id,program_id,exam_number,matric_number,full_name',
+                'student.program:id,regulatory_body_id,name,cadre_code,grading_mode,pass_statuses_json',
+                'student.program.regulatoryBody:id,code,short_name',
+                'student.program.assessmentComponents:id,program_id,code,title,component_type,max_score,weight_pct,pass_mark,credit_unit,sort_order',
+                'examDiet:id,regulatory_body_id,program_id,title,exam_year,exam_type',
+                'componentResults.component:id,code,title,component_type,max_score,weight_pct,pass_mark,credit_unit,sort_order',
+            ])
+            ->when($bodyId !== null, function (Builder $q) use ($bodyId): void {
+                $q->whereHas('examDiet', fn (Builder $dietQ): Builder => $dietQ->where('regulatory_body_id', $bodyId));
+            })
+            ->when($programId !== null, function (Builder $q) use ($programId): void {
+                $q->whereHas('student', fn (Builder $studentQ): Builder => $studentQ->where('program_id', $programId));
+            })
+            ->when($dietId !== null, fn (Builder $q): Builder => $q->where('exam_diet_id', $dietId))
+            ->when($status === 'passed', fn (Builder $q): Builder => $q->where('is_passed', true))
+            ->when($status === 'non_passed', fn (Builder $q): Builder => $q->where('is_passed', false))
+            ->when($search !== null, function (Builder $q) use ($search): void {
+                $q->whereHas('student', function (Builder $studentQ) use ($search): void {
+                    $studentQ->where('exam_number', 'like', "%{$search}%")
+                        ->orWhere('matric_number', 'like', "%{$search}%")
+                        ->orWhere('full_name', 'like', "%{$search}%");
+                });
+            });
     }
 }

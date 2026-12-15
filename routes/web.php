@@ -76,6 +76,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         // Results Explorer & Editor
         Route::get('/results', [ResultController::class, 'index'])->name('results.index');
+        Route::get('/results/export', [ResultController::class, 'exportCsv'])->name('results.export');
         Route::put('/results/{attempt}', [ResultController::class, 'update'])->name('results.update');
 
         // Bulk Passport ZIP Upload

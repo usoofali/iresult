@@ -19,6 +19,7 @@ test('guests are blocked from admin results management routes', function (): voi
     $attempt = StudentExamAttempt::factory()->create();
 
     $this->get(route('admin.results.index'))->assertRedirect(route('admin.login'));
+    $this->get(route('admin.results.export'))->assertRedirect(route('admin.login'));
     $this->put(route('admin.results.update', $attempt), [])->assertRedirect(route('admin.login'));
 });
 
@@ -274,4 +275,102 @@ test('admin can edit and update candidate component scores and overall result ou
         ->firstOrFail();
     expect((float) $peResult->raw_score)->toBe(72.0);
     expect($peResult->status)->toBe('PASS');
+});
+
+test('admin can export filtered examination results as csv with dynamic component columns', function (): void {
+    $admin = User::factory()->admin()->create();
+    $body = RegulatoryBody::factory()->create(['code' => 'PCN']);
+    $program = Program::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'name' => 'Pharmacy Technician',
+        'cadre_code' => 'PT',
+        'grading_mode' => GradingMode::StatusOnlyCourses,
+        'pass_statuses_json' => ['PASS'],
+    ]);
+    $eng = AssessmentComponent::factory()->create([
+        'program_id' => $program->id,
+        'code' => 'ENG',
+        'sort_order' => 1,
+    ]);
+    $phc = AssessmentComponent::factory()->create([
+        'program_id' => $program->id,
+        'code' => 'PHC',
+        'sort_order' => 2,
+    ]);
+    $diet = ExamDiet::factory()->create([
+        'regulatory_body_id' => $body->id,
+        'program_id' => $program->id,
+        'title' => '2023 Pharmacy Tech Diet',
+        'exam_year' => 2023,
+    ]);
+
+    $passedStudent = Student::factory()->create([
+        'program_id' => $program->id,
+        'exam_number' => 'PCN/PT/023/001',
+        'full_name' => 'ABDULKARIM BELLO',
+    ]);
+    $resitStudent = Student::factory()->create([
+        'program_id' => $program->id,
+        'exam_number' => 'PCN/PT/023/002',
+        'full_name' => 'AKIYESI MARY',
+    ]);
+
+    $passedAttempt = StudentExamAttempt::factory()->create([
+        'student_id' => $passedStudent->id,
+        'exam_diet_id' => $diet->id,
+        'overall_status' => 'PASS',
+        'overall_remark' => 'Pass',
+        'is_passed' => true,
+    ]);
+    $resitAttempt = StudentExamAttempt::factory()->referred()->create([
+        'student_id' => $resitStudent->id,
+        'exam_diet_id' => $diet->id,
+        'overall_status' => 'RESIT',
+        'overall_remark' => 'RESIT PHC',
+        'referred_or_carryover_items' => 'PHC',
+        'is_passed' => false,
+    ]);
+
+    StudentComponentResult::factory()->create([
+        'attempt_id' => $passedAttempt->id,
+        'component_id' => $eng->id,
+        'raw_score' => 54,
+        'status' => 'PASS',
+    ]);
+    StudentComponentResult::factory()->create([
+        'attempt_id' => $passedAttempt->id,
+        'component_id' => $phc->id,
+        'raw_score' => 51,
+        'status' => 'PASS',
+    ]);
+    StudentComponentResult::factory()->create([
+        'attempt_id' => $resitAttempt->id,
+        'component_id' => $eng->id,
+        'raw_score' => 59,
+        'status' => 'PASS',
+    ]);
+    StudentComponentResult::factory()->create([
+        'attempt_id' => $resitAttempt->id,
+        'component_id' => $phc->id,
+        'raw_score' => 42,
+        'status' => 'RESIT',
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->get(route('admin.results.export', [
+            'regulatory_body_id' => $body->id,
+            'program_id' => $program->id,
+            'exam_diet_id' => $diet->id,
+            'status' => 'non_passed',
+        ]));
+
+    $response->assertOk();
+    $csv = $response->streamedContent();
+
+    expect($csv)->toContain('Exam Number');
+    expect($csv)->toContain('ENG,PHC');
+    expect($csv)->toContain('PCN/PT/023/002');
+    expect($csv)->toContain('AKIYESI MARY');
+    expect($csv)->toContain('59,42');
+    expect($csv)->not->toContain('PCN/PT/023/001');
 });

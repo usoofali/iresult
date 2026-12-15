@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
+    exportCsv,
     index as resultsIndex,
     update as updateResult,
 } from '@/actions/App/Http/Controllers/Admin/ResultController';
@@ -416,6 +417,19 @@ function formatScoreOrStatus(
 
     return comp.status;
 }
+
+const exportUrl = computed(() =>
+    exportCsv.url({
+        query: {
+            regulatory_body_id:
+                filterState.value.regulatory_body_id || undefined,
+            program_id: filterState.value.program_id || undefined,
+            exam_diet_id: filterState.value.exam_diet_id || undefined,
+            status: filterState.value.status || undefined,
+            search: filterState.value.search || undefined,
+        },
+    }),
+);
 </script>
 
 <template>
@@ -426,6 +440,12 @@ function formatScoreOrStatus(
         <Head title="All Examination Results" />
 
         <template #actions>
+            <a
+                :href="exportUrl"
+                class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+                Export Filtered CSV
+            </a>
             <Link
                 :href="resultImportsIndex.url()"
                 class="rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-900"
