@@ -1,12 +1,25 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import {
+    searchStudents,
     store as storeArchive,
+    storeSingle,
     uploadChunk,
 } from '@/actions/App/Http/Controllers/Admin/PassportImportController';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { toastError } from '@/lib/toast';
+
+type StudentSearchResult = {
+    id: number;
+    exam_number: string;
+    matric_number: string | null;
+    full_name: string;
+    program_name: string | null;
+    cadre_code: string | null;
+    passport_path: string | null;
+    passport_url: string | null;
+};
 
 type PassportReport = {
     processed_images: number;
@@ -224,14 +237,179 @@ function submitZip() {
         onSuccess: () => clearSelectedFile(),
     });
 }
+
+// Single Student Passport Search & Upload
+const studentQuery = ref('');
+const studentResults = ref<StudentSearchResult[]>([]);
+const hasSearchedStudents = ref(false);
+const isSearchingStudents = ref(false);
+const selectedStudent = ref<StudentSearchResult | null>(null);
+const singleFileInputRef = ref<HTMLInputElement | null>(null);
+const singlePreviewUrl = ref<string | null>(null);
+const photoCacheBuster = ref<number>(Date.now());
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+const singleForm = useForm<{
+    student_id: number | null;
+    photo: File | null;
+}>({
+    student_id: null,
+    photo: null,
+});
+
+function revokeSinglePreview() {
+    if (singlePreviewUrl.value?.startsWith('blob:')) {
+        URL.revokeObjectURL(singlePreviewUrl.value);
+    }
+}
+
+async function runStudentSearch() {
+    const query = studentQuery.value.trim();
+    if (query === '') {
+        studentResults.value = [];
+        hasSearchedStudents.value = false;
+
+        return;
+    }
+
+    isSearchingStudents.value = true;
+    try {
+        const response = await fetch(
+            searchStudents.url({ query: { search: query } }),
+            {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+            },
+        );
+
+        if (!response.ok) {
+            toastError('Unable to search students right now.', 'Search Failed');
+
+            return;
+        }
+
+        const payload = (await response.json()) as {
+            students?: StudentSearchResult[];
+        };
+        studentResults.value = payload.students ?? [];
+        hasSearchedStudents.value = true;
+
+        if (selectedStudent.value) {
+            const refreshed = studentResults.value.find(
+                (s) => s.id === selectedStudent.value?.id,
+            );
+            if (refreshed) {
+                selectedStudent.value = refreshed;
+            }
+        }
+    } catch {
+        toastError('Network error while searching students.', 'Search Failed');
+    } finally {
+        isSearchingStudents.value = false;
+    }
+}
+
+function onStudentQueryInput() {
+    if (searchDebounceTimer !== null) {
+        clearTimeout(searchDebounceTimer);
+    }
+
+    const trimmed = studentQuery.value.trim();
+    if (trimmed === '') {
+        studentResults.value = [];
+        hasSearchedStudents.value = false;
+
+        return;
+    }
+
+    if (trimmed.length >= 2 || /^\d+$/.test(trimmed)) {
+        searchDebounceTimer = setTimeout(() => {
+            void runStudentSearch();
+        }, 250);
+    }
+}
+
+function selectStudent(student: StudentSearchResult) {
+    revokeSinglePreview();
+    selectedStudent.value = student;
+    singleForm.student_id = student.id;
+    singleForm.photo = null;
+    singleForm.clearErrors();
+    singlePreviewUrl.value = null;
+    if (singleFileInputRef.value) {
+        singleFileInputRef.value.value = '';
+    }
+}
+
+function clearSelectedStudent() {
+    revokeSinglePreview();
+    selectedStudent.value = null;
+    singleForm.reset();
+    singleForm.clearErrors();
+    singlePreviewUrl.value = null;
+    if (singleFileInputRef.value) {
+        singleFileInputRef.value.value = '';
+    }
+}
+
+function onSinglePhotoChange(event: Event) {
+    const target = event.target as HTMLInputElement;
+    const file = target.files?.[0] ?? null;
+
+    revokeSinglePreview();
+    singleForm.clearErrors('photo');
+    singleForm.photo = file;
+    singlePreviewUrl.value = file ? URL.createObjectURL(file) : null;
+}
+
+function submitSinglePassport() {
+    if (!singleForm.student_id) {
+        toastError('Please search and select a student first.');
+
+        return;
+    }
+
+    if (!singleForm.photo) {
+        toastError('Please select a passport photo to upload.');
+
+        return;
+    }
+
+    singleForm.post(storeSingle.url(), {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: async () => {
+            revokeSinglePreview();
+            singleForm.reset('photo');
+            singlePreviewUrl.value = null;
+            photoCacheBuster.value = Date.now();
+            if (singleFileInputRef.value) {
+                singleFileInputRef.value.value = '';
+            }
+            if (studentQuery.value.trim() !== '') {
+                await runStudentSearch();
+            } else if (selectedStudent.value) {
+                studentQuery.value = selectedStudent.value.exam_number;
+                await runStudentSearch();
+            }
+        },
+    });
+}
+
+onBeforeUnmount(() => {
+    if (searchDebounceTimer !== null) {
+        clearTimeout(searchDebounceTimer);
+    }
+    revokeSinglePreview();
+});
 </script>
 
 <template>
     <AdminLayout
-        title="Bulk Passport Photo Upload (.zip)"
-        subtitle="Upload a ZIP archive of .jpg/.png student passport photos matched automatically by normalized Exam Number or an optional manifest.csv."
+        title="Passport Photo Management"
+        subtitle="Upload single student passport photos by searching Exam Number, Matric Number, ID, or Name, or bulk-import a ZIP archive."
     >
-        <Head title="Bulk Passport Upload" />
+        <Head title="Passport Photo Management" />
 
         <section class="grid gap-4 sm:grid-cols-3">
             <div
@@ -266,11 +444,221 @@ function submitZip() {
             </div>
         </section>
 
+        <!-- Single Student Passport Upload -->
+        <section
+            class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2
+                        class="text-base font-semibold text-slate-900 dark:text-white"
+                    >
+                        Single Student Passport Upload
+                    </h2>
+                    <p class="mt-0.5 text-xs text-slate-500">
+                        Search a student by Exam Number, Matric Number, Student
+                        ID, or Name, then attach and upload their passport
+                        photo.
+                    </p>
+                </div>
+                <button
+                    v-if="selectedStudent"
+                    type="button"
+                    class="text-xs font-semibold text-slate-500 hover:underline"
+                    @click="clearSelectedStudent"
+                >
+                    Clear Selection
+                </button>
+            </div>
+
+            <form
+                class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center"
+                @submit.prevent="runStudentSearch"
+            >
+                <input
+                    v-model="studentQuery"
+                    type="text"
+                    placeholder="Type Exam Number, Matric Number, Student ID, or Candidate Name..."
+                    class="w-full min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    @input="onStudentQueryInput"
+                />
+                <button
+                    type="submit"
+                    :disabled="isSearchingStudents"
+                    class="w-full shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:w-auto dark:bg-slate-700"
+                >
+                    {{ isSearchingStudents ? 'Searching...' : 'Find Student' }}
+                </button>
+            </form>
+
+            <!-- Search Results -->
+            <div
+                v-if="hasSearchedStudents"
+                class="mt-4 rounded-xl border border-slate-200 dark:border-slate-800"
+            >
+                <div
+                    v-if="studentResults.length === 0"
+                    class="p-4 text-center text-xs text-slate-500"
+                >
+                    No student matched "{{ studentQuery.trim() }}". Check the
+                    Exam Number, Matric Number, ID, or Name and try again.
+                </div>
+                <div
+                    v-else
+                    class="divide-y divide-slate-100 dark:divide-slate-800"
+                >
+                    <div
+                        v-for="student in studentResults"
+                        :key="student.id"
+                        class="flex flex-wrap items-center justify-between gap-3 p-3 transition hover:bg-slate-50 dark:hover:bg-slate-950/40"
+                        :class="
+                            selectedStudent?.id === student.id
+                                ? 'bg-emerald-50/70 dark:bg-emerald-950/30'
+                                : ''
+                        "
+                    >
+                        <div class="flex min-w-0 items-center gap-3">
+                            <img
+                                v-if="student.passport_url"
+                                :src="`${student.passport_url}?t=${photoCacheBuster}`"
+                                :alt="student.full_name"
+                                class="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-white object-cover"
+                            />
+                            <div
+                                v-else
+                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-400 uppercase dark:border-slate-700 dark:bg-slate-900"
+                            >
+                                None
+                            </div>
+                            <div class="min-w-0">
+                                <p
+                                    class="truncate text-sm font-semibold text-slate-900 dark:text-white"
+                                >
+                                    {{ student.full_name }}
+                                    <span
+                                        class="ml-1 text-xs font-normal text-slate-400"
+                                    >
+                                        #{{ student.id }}
+                                    </span>
+                                </p>
+                                <p
+                                    class="truncate text-xs text-slate-600 dark:text-slate-300"
+                                >
+                                    Exam No:
+                                    <span class="font-semibold">{{
+                                        student.exam_number
+                                    }}</span>
+                                    <template v-if="student.matric_number">
+                                        • Matric:
+                                        <span class="font-semibold">{{
+                                            student.matric_number
+                                        }}</span>
+                                    </template>
+                                    <template v-if="student.cadre_code">
+                                        • {{ student.cadre_code }}
+                                    </template>
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition"
+                            :class="
+                                selectedStudent?.id === student.id
+                                    ? 'border-emerald-700 bg-emerald-800 text-white'
+                                    : 'border-emerald-700 text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950'
+                            "
+                            @click="selectStudent(student)"
+                        >
+                            {{
+                                selectedStudent?.id === student.id
+                                    ? 'Selected'
+                                    : 'Select Student'
+                            }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selected Student Upload Form -->
+            <form
+                v-if="selectedStudent"
+                class="mt-4 flex flex-col gap-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 sm:flex-row sm:items-center dark:border-emerald-900 dark:bg-emerald-950/20"
+                @submit.prevent="submitSinglePassport"
+            >
+                <div class="flex shrink-0 items-center gap-3">
+                    <img
+                        v-if="singlePreviewUrl"
+                        :src="singlePreviewUrl"
+                        :alt="selectedStudent.full_name"
+                        class="h-16 w-16 rounded-lg border border-emerald-300 bg-white object-cover shadow-xs"
+                    />
+                    <img
+                        v-else-if="selectedStudent.passport_url"
+                        :src="`${selectedStudent.passport_url}?t=${photoCacheBuster}`"
+                        :alt="selectedStudent.full_name"
+                        class="h-16 w-16 rounded-lg border border-slate-200 bg-white object-cover shadow-xs"
+                    />
+                    <div
+                        v-else
+                        class="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-[10px] font-semibold text-slate-400 uppercase dark:border-slate-700 dark:bg-slate-900"
+                    >
+                        No Photo
+                    </div>
+                </div>
+
+                <div class="min-w-0 flex-1 space-y-1.5">
+                    <p
+                        class="text-xs font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                        Attach Passport for {{ selectedStudent.full_name }} ({{
+                            selectedStudent.exam_number
+                        }})
+                    </p>
+                    <input
+                        ref="singleFileInputRef"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp"
+                        required
+                        :disabled="singleForm.processing"
+                        class="block w-full max-w-md rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800"
+                        @change="onSinglePhotoChange"
+                    />
+                    <p
+                        v-if="
+                            singleForm.errors.photo ||
+                            singleForm.errors.student_id
+                        "
+                        class="text-xs text-red-600"
+                    >
+                        {{
+                            singleForm.errors.photo ??
+                            singleForm.errors.student_id
+                        }}
+                    </p>
+                </div>
+
+                <button
+                    type="submit"
+                    :disabled="singleForm.processing || !singleForm.photo"
+                    class="w-full shrink-0 rounded-lg bg-emerald-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 sm:w-auto"
+                >
+                    {{
+                        singleForm.processing
+                            ? 'Uploading...'
+                            : selectedStudent.passport_url
+                              ? 'Replace Passport Photo'
+                              : 'Upload Passport Photo'
+                    }}
+                </button>
+            </form>
+        </section>
+
         <section
             class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900"
         >
             <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-                Upload Passport Archive
+                Bulk Upload Passport Archive (.zip)
             </h2>
             <p class="mt-1 text-xs text-slate-500">
                 Example filenames: <code>B_130_114_23.jpg</code> or

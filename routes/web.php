@@ -79,9 +79,11 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/results/export', [ResultController::class, 'exportCsv'])->name('results.export');
         Route::put('/results/{attempt}', [ResultController::class, 'update'])->name('results.update');
 
-        // Bulk Passport ZIP Upload
+        // Bulk & Single Passport Photo Upload
         Route::get('/passport-imports', [PassportImportController::class, 'index'])->name('passport-imports.index');
+        Route::get('/passport-imports/students', [PassportImportController::class, 'searchStudents'])->name('passport-imports.students');
         Route::post('/passport-imports', [PassportImportController::class, 'store'])->name('passport-imports.store');
+        Route::post('/passport-imports/single', [PassportImportController::class, 'storeSingle'])->name('passport-imports.single');
         Route::post('/passport-imports/chunks', [PassportImportController::class, 'uploadChunk'])->name('passport-imports.chunks');
 
         // PIN Management
@@ -106,6 +108,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/documents/qualifying/print', [OfficialDocumentController::class, 'printQualifyingBatch'])->name('documents.qualifying.print');
         Route::get('/documents/print', [OfficialDocumentController::class, 'showBatch'])->name('documents.print.show');
         Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');
+        Route::post('/documents/testimonials/print-all', [OfficialDocumentController::class, 'printAllTestimonials'])->name('documents.testimonials.print-all');
 
         // System / Institution Settings (Admin only)
         Route::middleware('staff:admin')->group(function (): void {

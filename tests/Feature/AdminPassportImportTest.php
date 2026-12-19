@@ -173,3 +173,74 @@ test('chunked passport upload rejects mismatched sequence or incomplete finaliza
         ->assertRedirect(route('admin.passport-imports.index'))
         ->assertSessionHasErrors('archive');
 });
+
+test('admin can search students by exam number, matric number, id, or name and upload a single passport photo', function (): void {
+    Storage::fake('public');
+
+    $admin = User::factory()->admin()->create();
+    $studentOne = Student::factory()->create([
+        'exam_number' => 'B/130/074/24',
+        'matric_number' => 'CSHT/CHEW/23/005',
+        'full_name' => 'RAHAMA MUSTAPHA',
+    ]);
+    $studentTwo = Student::factory()->create([
+        'exam_number' => 'PCN/PT/023/COM/01',
+        'matric_number' => 'CSHT/PT/23/011',
+        'full_name' => 'ABDULKARIM BELLO',
+    ]);
+
+    // Guest access blocked
+    auth()->logout();
+    $this->get(route('admin.passport-imports.students', ['search' => 'RAHAMA']))
+        ->assertRedirect(route('admin.login'));
+    $this->post(route('admin.passport-imports.single'), [])
+        ->assertRedirect(route('admin.login'));
+
+    // Search by normalized exam number, matric number, student ID, and name
+    $this->actingAs($admin)
+        ->getJson(route('admin.passport-imports.students', ['search' => 'B13007424']))
+        ->assertOk()
+        ->assertJsonCount(1, 'students')
+        ->assertJsonPath('students.0.id', $studentOne->id);
+
+    $this->actingAs($admin)
+        ->getJson(route('admin.passport-imports.students', ['search' => 'CSHT/PT/23/011']))
+        ->assertOk()
+        ->assertJsonCount(1, 'students')
+        ->assertJsonPath('students.0.id', $studentTwo->id);
+
+    $this->actingAs($admin)
+        ->getJson(route('admin.passport-imports.students', ['search' => (string) $studentOne->id]))
+        ->assertOk()
+        ->assertJsonPath('students.0.exam_number', 'B/130/074/24');
+
+    $this->actingAs($admin)
+        ->getJson(route('admin.passport-imports.students', ['search' => 'ABDULKARIM']))
+        ->assertOk()
+        ->assertJsonCount(1, 'students')
+        ->assertJsonPath('students.0.id', $studentTwo->id);
+
+    // Upload single passport image (resized and stored as JPEG)
+    $photoPath = tempnam(sys_get_temp_dir(), 'single_passport_').'.png';
+    file_put_contents($photoPath, makePngBinary(640, 640));
+    $uploadedPhoto = new UploadedFile($photoPath, 'student-photo.png', 'image/png', null, true);
+
+    $this->actingAs($admin)
+        ->post(route('admin.passport-imports.single'), [
+            'student_id' => $studentTwo->id,
+            'photo' => $uploadedPhoto,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    @unlink($photoPath);
+
+    $studentTwo->refresh();
+    expect($studentTwo->passport_path)->toBe('passports/PCNPT023COM01.jpg');
+    Storage::disk('public')->assertExists('passports/PCNPT023COM01.jpg');
+
+    $savedBinary = Storage::disk('public')->get('passports/PCNPT023COM01.jpg');
+    $info = getimagesizefromstring((string) $savedBinary);
+    expect($info[0])->toBeLessThanOrEqual(400);
+    expect($info[1])->toBeLessThanOrEqual(400);
+});

@@ -47,32 +47,14 @@ class OfficialDocumentController extends Controller
             ->orderBy('title')
             ->get(['id', 'regulatory_body_id', 'program_id', 'title', 'exam_year', 'exam_type']);
 
-        $attemptsQuery = StudentExamAttempt::query()
-            ->with([
-                'student:id,program_id,exam_number,full_name,passport_path,entry_year,graduation_year',
-                'student.program:id,regulatory_body_id,name,cadre_code',
-                'student.program.regulatoryBody:id,code',
-                'examDiet:id,regulatory_body_id,title,exam_year,exam_type',
-                'issuedDocuments:id,attempt_id,document_type,verification_token,issued_date,printed_count',
-            ])
-            ->when($eligibility === 'passed', fn (Builder $q): Builder => $q->where('is_passed', true))
-            ->when($eligibility === 'blocked', fn (Builder $q): Builder => $q->where('is_passed', false))
-            ->when($bodyId > 0, function (Builder $q) use ($bodyId): void {
-                $q->whereHas('examDiet', fn (Builder $dietQ): Builder => $dietQ->where('regulatory_body_id', $bodyId));
-            })
-            ->when($programId > 0, function (Builder $q) use ($programId): void {
-                $q->whereHas('student', fn (Builder $studentQ): Builder => $studentQ->where('program_id', $programId));
-            })
-            ->when($dietId > 0, fn (Builder $q): Builder => $q->where('exam_diet_id', $dietId))
-            ->when($year > 0, function (Builder $q) use ($year): void {
-                $q->whereHas('examDiet', fn (Builder $dietQ): Builder => $dietQ->where('exam_year', $year));
-            })
-            ->when($search !== '', function (Builder $q) use ($search): void {
-                $q->whereHas('student', function (Builder $studentQ) use ($search): void {
-                    $studentQ->where('exam_number', 'like', "%{$search}%")
-                        ->orWhere('full_name', 'like', "%{$search}%");
-                });
-            })
+        $attemptsQuery = $this->buildProfessionalAttemptsQuery(
+            $bodyId,
+            $programId,
+            $dietId,
+            $year,
+            $eligibility,
+            $search,
+        )
             ->orderByDesc('is_passed')
             ->orderBy('id');
 
@@ -301,6 +283,54 @@ class OfficialDocumentController extends Controller
         return $this->redirectWithCachedBatch($user, $documentType, $documents);
     }
 
+    public function printAllTestimonials(Request $request, OfficialDocumentService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'regulatory_body_id' => ['nullable', 'integer'],
+            'program_id' => ['nullable', 'integer'],
+            'exam_diet_id' => ['nullable', 'integer'],
+            'exam_year' => ['nullable', 'integer'],
+            'eligibility' => ['nullable', 'string', Rule::in(['passed', 'blocked', 'all'])],
+            'search' => ['nullable', 'string', 'max:255'],
+            'issued_date' => ['nullable', 'date'],
+        ]);
+
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        /** @var list<int> $attemptIds */
+        $attemptIds = array_values(array_map(
+            'intval',
+            $this->buildProfessionalAttemptsQuery(
+                (int) ($validated['regulatory_body_id'] ?? 0),
+                (int) ($validated['program_id'] ?? 0),
+                (int) ($validated['exam_diet_id'] ?? 0),
+                (int) ($validated['exam_year'] ?? 0),
+                (string) ($validated['eligibility'] ?? 'passed'),
+                trim((string) ($validated['search'] ?? '')),
+            )
+                ->orderBy('id')
+                ->limit(500)
+                ->pluck('id')
+                ->all(),
+        ));
+
+        if ($attemptIds === []) {
+            return back()->with('error', 'No candidate attempts match the current filter for Testimonial printing.');
+        }
+
+        $documents = $service->issueBatch(
+            $attemptIds,
+            DocumentType::Testimonial,
+            $user,
+            isset($validated['issued_date']) ? (string) $validated['issued_date'] : null,
+        );
+
+        return $this->redirectWithCachedBatch($user, DocumentType::Testimonial, $documents);
+    }
+
     public function printQualifyingBatch(Request $request, OfficialDocumentService $service): RedirectResponse
     {
         $validated = $request->validate([
@@ -398,5 +428,44 @@ class OfficialDocumentController extends Controller
         );
 
         return redirect()->route('admin.documents.print.show', ['batch' => $batchToken]);
+    }
+
+    /**
+     * @return Builder<StudentExamAttempt>
+     */
+    private function buildProfessionalAttemptsQuery(
+        int $bodyId,
+        int $programId,
+        int $dietId,
+        int $year,
+        string $eligibility,
+        string $search,
+    ): Builder {
+        return StudentExamAttempt::query()
+            ->with([
+                'student:id,program_id,exam_number,full_name,passport_path,entry_year,graduation_year',
+                'student.program:id,regulatory_body_id,name,cadre_code',
+                'student.program.regulatoryBody:id,code',
+                'examDiet:id,regulatory_body_id,title,exam_year,exam_type',
+                'issuedDocuments:id,attempt_id,document_type,verification_token,issued_date,printed_count',
+            ])
+            ->when($eligibility === 'passed', fn (Builder $q): Builder => $q->where('is_passed', true))
+            ->when($eligibility === 'blocked', fn (Builder $q): Builder => $q->where('is_passed', false))
+            ->when($bodyId > 0, function (Builder $q) use ($bodyId): void {
+                $q->whereHas('examDiet', fn (Builder $dietQ): Builder => $dietQ->where('regulatory_body_id', $bodyId));
+            })
+            ->when($programId > 0, function (Builder $q) use ($programId): void {
+                $q->whereHas('student', fn (Builder $studentQ): Builder => $studentQ->where('program_id', $programId));
+            })
+            ->when($dietId > 0, fn (Builder $q): Builder => $q->where('exam_diet_id', $dietId))
+            ->when($year > 0, function (Builder $q) use ($year): void {
+                $q->whereHas('examDiet', fn (Builder $dietQ): Builder => $dietQ->where('exam_year', $year));
+            })
+            ->when($search !== '', function (Builder $q) use ($search): void {
+                $q->whereHas('student', function (Builder $studentQ) use ($search): void {
+                    $studentQ->where('exam_number', 'like', "%{$search}%")
+                        ->orWhere('full_name', 'like', "%{$search}%");
+                });
+            });
     }
 }

@@ -58,7 +58,7 @@ test('guests are blocked from admin official document routes', function (): void
     $this->post(route('admin.documents.print'), [])->assertRedirect(route('admin.login'));
 });
 
-test('official statement and testimonial printing is strictly blocked for non-passed students', function (): void {
+test('official statement printing is strictly blocked for non-passed students while testimonials can be printed for all students', function (): void {
     $admin = User::factory()->admin()->create();
     $referred = StudentExamAttempt::factory()->referred()->create();
 
@@ -66,13 +66,9 @@ test('official statement and testimonial printing is strictly blocked for non-pa
         ->get(route('admin.documents.preview', ['attempt' => $referred->id, 'type' => 'statement']))
         ->assertForbidden();
 
-    $this->actingAs($admin)
-        ->get(route('admin.documents.preview', ['attempt' => $referred->id, 'type' => 'testimonial']))
-        ->assertForbidden();
-
     $passed = StudentExamAttempt::factory()->create(['is_passed' => true]);
 
-    // Mixed batch containing 1 referred candidate must also be blocked atomically
+    // Mixed Statement batch containing 1 referred candidate must also be blocked atomically
     $this->actingAs($admin)
         ->post(route('admin.documents.print'), [
             'attempt_ids' => [$passed->id, $referred->id],
@@ -81,6 +77,41 @@ test('official statement and testimonial printing is strictly blocked for non-pa
         ->assertForbidden();
 
     expect(IssuedDocument::query()->count())->toBe(0);
+
+    // Testimonial printing is allowed for non-passed candidates individually, in mixed batches, and via print-all
+    $this->actingAs($admin)
+        ->get(route('admin.documents.preview', ['attempt' => $referred->id, 'type' => 'testimonial']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/PrintTestimonials')
+            ->has('documents', 1)
+        );
+
+    $this->actingAs($admin)
+        ->followingRedirects()
+        ->post(route('admin.documents.print'), [
+            'attempt_ids' => [$passed->id, $referred->id],
+            'document_type' => DocumentType::Testimonial->value,
+        ])
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/PrintTestimonials')
+            ->has('documents', 2)
+        );
+
+    $this->actingAs($admin)
+        ->followingRedirects()
+        ->post(route('admin.documents.testimonials.print-all'), [
+            'eligibility' => 'all',
+        ])
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/PrintTestimonials')
+            ->has('documents', 2)
+        );
+
+    expect(IssuedDocument::query()->where('document_type', DocumentType::Testimonial->value)->count())->toBe(2);
+    expect(IssuedDocument::query()->where('document_type', DocumentType::Statement->value)->count())->toBe(0);
 });
 
 test('admin can issue single and batch official statements and testimonials and track print counts', function (): void {

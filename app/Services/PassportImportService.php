@@ -36,6 +36,32 @@ class PassportImportService
     }
 
     /**
+     * Process and store a single student passport photo as a resized JPEG.
+     *
+     * @throws RuntimeException
+     */
+    public function importSingleForStudent(Student $student, UploadedFile $photo): string
+    {
+        $realPath = $photo->getRealPath();
+        $binary = $realPath !== false ? @file_get_contents($realPath) : false;
+        if ($binary === false || $binary === '') {
+            throw new RuntimeException('Unable to read the uploaded passport photo.');
+        }
+
+        $jpegBinary = $this->reencodeAndResizeToJpeg($binary);
+        if ($jpegBinary === null) {
+            throw new RuntimeException('Invalid or unsupported image file. Upload a valid JPG, PNG, or WEBP photo.');
+        }
+
+        $storagePath = 'passports/'.$student->normalized_exam_number.'.jpg';
+        Storage::disk('public')->put($storagePath, $jpegBinary);
+
+        $student->update(['passport_path' => $storagePath]);
+
+        return $storagePath;
+    }
+
+    /**
      * Process a ZIP archive from a filesystem path and match photos to students.
      *
      * @return array{

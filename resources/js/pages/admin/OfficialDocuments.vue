@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import {
     index as documentsIndex,
+    printAllTestimonials,
     printBatch,
     printQualifyingBatch,
     printQualifyingSingle,
@@ -156,23 +157,27 @@ function onProgramFilterChange() {
     }
 }
 
-const eligibleVisibleIds = computed(() =>
-    props.attempts.data.filter((a) => a.is_passed).map((a) => a.id),
-);
+const visibleAttemptIds = computed(() => props.attempts.data.map((a) => a.id));
 
-const allEligibleSelected = computed(
+const allVisibleSelected = computed(
     () =>
-        eligibleVisibleIds.value.length > 0 &&
-        eligibleVisibleIds.value.every((id) =>
+        visibleAttemptIds.value.length > 0 &&
+        visibleAttemptIds.value.every((id) =>
             selectedAttemptIds.value.includes(id),
         ),
 );
 
+const selectedHasIneligibleForStatement = computed(() =>
+    props.attempts.data.some(
+        (a) => selectedAttemptIds.value.includes(a.id) && !a.is_passed,
+    ),
+);
+
 function toggleSelectAll() {
-    if (allEligibleSelected.value) {
+    if (allVisibleSelected.value) {
         selectedAttemptIds.value = [];
     } else {
-        selectedAttemptIds.value = [...eligibleVisibleIds.value];
+        selectedAttemptIds.value = [...visibleAttemptIds.value];
     }
 }
 
@@ -228,9 +233,31 @@ function submitBatch(documentType: 'statement' | 'testimonial') {
         return;
     }
 
+    if (
+        documentType === 'statement' &&
+        selectedHasIneligibleForStatement.value
+    ) {
+        return;
+    }
+
     router.post(printBatch.url(), {
         attempt_ids: selectedAttemptIds.value,
         document_type: documentType,
+        issued_date: issuedDate.value,
+    });
+}
+
+function submitAllTestimonials() {
+    if (props.attempts.total === 0) {
+        return;
+    }
+
+    router.post(printAllTestimonials.url(), {
+        regulatory_body_id: filterState.value.regulatory_body_id || undefined,
+        program_id: filterState.value.program_id || undefined,
+        exam_diet_id: filterState.value.exam_diet_id || undefined,
+        eligibility: filterState.value.eligibility || 'passed',
+        search: filterState.value.search || undefined,
         issued_date: issuedDate.value,
     });
 }
@@ -408,7 +435,15 @@ function submitQualifyingBatch() {
                     <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                         <button
                             type="button"
-                            :disabled="selectedAttemptIds.length === 0"
+                            :disabled="
+                                selectedAttemptIds.length === 0 ||
+                                selectedHasIneligibleForStatement
+                            "
+                            :title="
+                                selectedHasIneligibleForStatement
+                                    ? 'Statements require all selected candidates to have passed'
+                                    : undefined
+                            "
                             class="w-full rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40 sm:w-auto"
                             @click="submitBatch('statement')"
                         >
@@ -422,6 +457,14 @@ function submitQualifyingBatch() {
                         >
                             Batch Print Testimonials
                         </button>
+                        <button
+                            type="button"
+                            :disabled="attempts.total === 0"
+                            class="w-full rounded-lg border border-amber-700 bg-white px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-40 sm:w-auto dark:border-amber-600 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-slate-800"
+                            @click="submitAllTestimonials"
+                        >
+                            Print All Testimonials ({{ attempts.total }})
+                        </button>
                     </div>
                 </div>
 
@@ -434,7 +477,7 @@ function submitQualifyingBatch() {
                                 <th class="py-2 pr-3">
                                     <input
                                         type="checkbox"
-                                        :checked="allEligibleSelected"
+                                        :checked="allVisibleSelected"
                                         class="h-4 w-4 rounded border-slate-300"
                                         @change="toggleSelectAll"
                                     />
@@ -459,7 +502,6 @@ function submitQualifyingBatch() {
                             >
                                 <td class="py-2 pr-3">
                                     <input
-                                        v-if="row.is_passed"
                                         v-model="selectedAttemptIds"
                                         type="checkbox"
                                         :value="row.id"
@@ -525,49 +567,46 @@ function submitQualifyingBatch() {
                                 <td
                                     class="space-x-2 py-2 text-right font-semibold"
                                 >
-                                    <template v-if="row.is_passed">
-                                        <Link
-                                            :href="
-                                                printSingle.url(
-                                                    {
-                                                        attempt: row.id,
-                                                        type: 'statement',
+                                    <Link
+                                        v-if="row.is_passed"
+                                        :href="
+                                            printSingle.url(
+                                                {
+                                                    attempt: row.id,
+                                                    type: 'statement',
+                                                },
+                                                {
+                                                    query: {
+                                                        issued_date: issuedDate,
                                                     },
-                                                    {
-                                                        query: {
-                                                            issued_date:
-                                                                issuedDate,
-                                                        },
-                                                    },
-                                                )
-                                            "
-                                            class="text-emerald-700 hover:underline dark:text-emerald-400"
-                                        >
-                                            Statement
-                                        </Link>
-                                        <Link
-                                            :href="
-                                                printSingle.url(
-                                                    {
-                                                        attempt: row.id,
-                                                        type: 'testimonial',
-                                                    },
-                                                    {
-                                                        query: {
-                                                            issued_date:
-                                                                issuedDate,
-                                                        },
-                                                    },
-                                                )
-                                            "
-                                            class="text-amber-700 hover:underline dark:text-amber-400"
-                                        >
-                                            Testimonial
-                                        </Link>
-                                    </template>
+                                                },
+                                            )
+                                        "
+                                        class="text-emerald-700 hover:underline dark:text-emerald-400"
+                                    >
+                                        Statement
+                                    </Link>
                                     <span v-else class="text-slate-400">
-                                        Blocked ({{ row.overall_status }})
+                                        Stmt Blocked ({{ row.overall_status }})
                                     </span>
+                                    <Link
+                                        :href="
+                                            printSingle.url(
+                                                {
+                                                    attempt: row.id,
+                                                    type: 'testimonial',
+                                                },
+                                                {
+                                                    query: {
+                                                        issued_date: issuedDate,
+                                                    },
+                                                },
+                                            )
+                                        "
+                                        class="text-amber-700 hover:underline dark:text-amber-400"
+                                    >
+                                        Testimonial
+                                    </Link>
                                 </td>
                             </tr>
                         </tbody>

@@ -28,7 +28,7 @@ class OfficialDocumentService
         User $issuer,
         ?string $issuedDate = null,
     ): IssuedDocument {
-        if (! $attempt->isEligibleForOfficialDocuments()) {
+        if ($documentType === DocumentType::Statement && ! $attempt->isEligibleForOfficialDocuments()) {
             throw new AuthorizationException(
                 "Candidate [{$attempt->student?->exam_number}] is not eligible for official documents (status: {$attempt->overall_status}).",
             );
@@ -101,13 +101,15 @@ class OfficialDocumentService
             ->orderBy('id')
             ->get();
 
-        foreach ($attempts as $attempt) {
-            if (! $attempt->isEligibleForOfficialDocuments()) {
-                $examNo = $attempt->student !== null ? $attempt->student->exam_number : (string) $attempt->id;
+        if ($documentType === DocumentType::Statement) {
+            foreach ($attempts as $attempt) {
+                if (! $attempt->isEligibleForOfficialDocuments()) {
+                    $examNo = $attempt->student !== null ? $attempt->student->exam_number : (string) $attempt->id;
 
-                throw new AuthorizationException(
-                    "Official document printing blocked: Candidate {$examNo} has status {$attempt->overall_status} and has not passed.",
-                );
+                    throw new AuthorizationException(
+                        "Official document printing blocked: Candidate {$examNo} has status {$attempt->overall_status} and has not passed.",
+                    );
+                }
             }
         }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Services\PassportImportService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -181,6 +182,72 @@ class PassportImportController extends Controller
         }
 
         return $this->importSuccessRedirect($report);
+    }
+
+    public function searchStudents(Request $request): JsonResponse
+    {
+        $search = $request->string('search')->trim()->toString();
+        if ($search === '') {
+            return response()->json(['students' => []]);
+        }
+
+        $normalized = Student::normalizeForMatching($search);
+        $isNumericId = ctype_digit($search);
+
+        $students = Student::query()
+            ->with('program:id,name,cadre_code')
+            ->where(function (Builder $query) use ($search, $normalized, $isNumericId): void {
+                if ($isNumericId) {
+                    $query->orWhere('id', (int) $search);
+                }
+
+                $query->orWhere('exam_number', 'like', "%{$search}%")
+                    ->orWhere('matric_number', 'like', "%{$search}%")
+                    ->orWhere('full_name', 'like', "%{$search}%");
+
+                if ($normalized !== '') {
+                    $query->orWhere('normalized_exam_number', 'like', "%{$normalized}%")
+                        ->orWhere('normalized_matric_number', 'like', "%{$normalized}%");
+                }
+            })
+            ->when($isNumericId, fn (Builder $query): Builder => $query->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $search]))
+            ->orderBy('full_name')
+            ->limit(15)
+            ->get(['id', 'program_id', 'exam_number', 'matric_number', 'full_name', 'passport_path'])
+            ->map(static fn (Student $student): array => [
+                'id' => $student->id,
+                'exam_number' => $student->exam_number,
+                'matric_number' => $student->matric_number,
+                'full_name' => $student->full_name,
+                'program_name' => $student->program?->name,
+                'cadre_code' => $student->program?->cadre_code,
+                'passport_path' => $student->passport_path,
+                'passport_url' => $student->passport_path !== null ? '/storage/'.$student->passport_path : null,
+            ])
+            ->values()
+            ->all();
+
+        return response()->json(['students' => $students]);
+    }
+
+    public function storeSingle(Request $request, PassportImportService $importer): RedirectResponse
+    {
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $student = Student::query()->findOrFail((int) $validated['student_id']);
+
+        try {
+            $importer->importSingleForStudent($student, $request->file('photo'));
+        } catch (RuntimeException $exception) {
+            return back()->withErrors([
+                'photo' => $exception->getMessage(),
+            ]);
+        }
+
+        return back()->with('success', "Uploaded passport photo for {$student->full_name} ({$student->exam_number}).");
     }
 
     private function storeChunkedArchive(Request $request, PassportImportService $importer): RedirectResponse
