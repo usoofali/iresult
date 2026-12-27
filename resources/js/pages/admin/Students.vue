@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { printQualifyingSingle } from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
 import {
     cgpaTemplate,
     commitCgpaImport,
     index as studentsIndex,
     previewCgpaImport,
+    store as storeStudent,
     update as updateStudent,
 } from '@/actions/App/Http/Controllers/Admin/StudentController';
 import AdminLayout from '@/layouts/AdminLayout.vue';
@@ -23,6 +25,7 @@ type ProgramOption = {
     id: number;
     grading_system_id: number | null;
     name: string;
+    department_name: string;
     cadre_code: string;
     regulatory_body?: { code: string };
     grading_system?: {
@@ -88,6 +91,7 @@ const props = defineProps<{
         total: number;
     };
     programs: ProgramOption[];
+    qualifyingSessions: string[];
     filters: {
         program_id: number | null;
         search: string | null;
@@ -97,7 +101,132 @@ const props = defineProps<{
     cgpaImportPreview: CgpaImportPreview | null;
 }>();
 
+const showCreatePanel = ref(false);
 const showImportPanel = ref(props.cgpaImportPreview !== null);
+
+const createPassportInput = ref<HTMLInputElement | null>(null);
+const createPassportPreview = ref<string | null>(null);
+
+const createForm = useForm<{
+    program_id: number | string;
+    full_name: string;
+    matric_number: string;
+    exam_number: string;
+    gender: string;
+    entry_year: string | number;
+    graduation_year: string | number;
+    graduation_session: string;
+    cgpa: string | number;
+    passport: File | null;
+    academic_record: string;
+    conduct: string;
+    testimonial_comment: string;
+    print_qualifying: boolean;
+}>({
+    program_id: props.programs[0]?.id ?? '',
+    full_name: '',
+    matric_number: '',
+    exam_number: '',
+    gender: '',
+    entry_year: '',
+    graduation_year: '',
+    graduation_session: '',
+    cgpa: '',
+    passport: null,
+    academic_record: 'Good',
+    conduct: 'Good',
+    testimonial_comment: 'Satisfactory',
+    print_qualifying: false,
+});
+
+const selectedCreateProgram = computed(
+    () =>
+        props.programs.find((p) => p.id === Number(createForm.program_id)) ??
+        null,
+);
+
+const liveCreateClassification = computed(() => {
+    const raw = createForm.cgpa;
+    if (raw === '' || raw === null || Number.isNaN(Number(raw))) {
+        return null;
+    }
+
+    const bands = selectedCreateProgram.value?.grading_system?.bands ?? [];
+    const value = Math.round(Number(raw) * 100) / 100;
+
+    return (
+        bands.find(
+            (b) => value >= Number(b.min_cgpa) && value <= Number(b.max_cgpa),
+        ) ?? null
+    );
+});
+
+const canCreateAndPrintQualifying = computed(
+    () =>
+        createForm.full_name.trim() !== '' &&
+        createForm.matric_number.trim() !== '' &&
+        createForm.graduation_session.trim() !== '' &&
+        liveCreateClassification.value !== null &&
+        liveCreateClassification.value.is_passing,
+);
+
+function clearCreatePassport() {
+    if (createPassportPreview.value !== null) {
+        URL.revokeObjectURL(createPassportPreview.value);
+        createPassportPreview.value = null;
+    }
+    createForm.passport = null;
+    if (createPassportInput.value) {
+        createPassportInput.value.value = '';
+    }
+}
+
+function onCreatePassportSelect(event: Event) {
+    const target = event.target as HTMLInputElement;
+    const file = target.files?.[0] ?? null;
+
+    if (createPassportPreview.value !== null) {
+        URL.revokeObjectURL(createPassportPreview.value);
+        createPassportPreview.value = null;
+    }
+
+    createForm.passport = file;
+    if (file !== null) {
+        createPassportPreview.value = URL.createObjectURL(file);
+    }
+}
+
+function submitCreateStudent(printAfter = false) {
+    createForm.print_qualifying = printAfter;
+    createForm.post(storeStudent.url(), {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            createForm.reset(
+                'full_name',
+                'matric_number',
+                'exam_number',
+                'gender',
+                'entry_year',
+                'graduation_year',
+                'graduation_session',
+                'cgpa',
+                'passport',
+            );
+            createForm.print_qualifying = false;
+            clearCreatePassport();
+            if (!printAfter) {
+                showCreatePanel.value = false;
+            }
+        },
+    });
+}
+
+onBeforeUnmount(() => {
+    if (createPassportPreview.value !== null) {
+        URL.revokeObjectURL(createPassportPreview.value);
+    }
+});
 
 const filterState = ref({
     program_id: props.filters.program_id ?? '',
@@ -257,6 +386,13 @@ function submitCgpaCommit() {
         <template #actions>
             <button
                 type="button"
+                class="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600"
+                @click="showCreatePanel = !showCreatePanel"
+            >
+                {{ showCreatePanel ? 'Hide Add Student' : 'Add Student' }}
+            </button>
+            <button
+                type="button"
                 class="rounded-lg border border-emerald-700 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:bg-slate-900 dark:text-emerald-300"
                 @click="showImportPanel = !showImportPanel"
             >
@@ -273,6 +409,345 @@ function submitCgpaCommit() {
                 Print Qualifying Statements
             </Link>
         </template>
+
+        <!-- Collapsible Add New Student Panel -->
+        <section
+            v-if="showCreatePanel"
+            class="min-w-0 space-y-4 rounded-xl border border-emerald-200 bg-white p-4 shadow-xs sm:p-6 dark:border-emerald-900 dark:bg-slate-900"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2
+                        class="text-base font-semibold text-slate-900 dark:text-white"
+                    >
+                        Add New Student Record
+                    </h2>
+                    <p class="mt-0.5 text-xs text-slate-500">
+                        Department and CGPA grading scale are resolved
+                        automatically from the selected programme.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    class="text-xs font-semibold text-slate-500 hover:underline"
+                    @click="showCreatePanel = false"
+                >
+                    Close
+                </button>
+            </div>
+
+            <form
+                class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+                @submit.prevent="submitCreateStudent(false)"
+            >
+                <div class="sm:col-span-2">
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Programme <span class="text-red-600">*</span>
+                    </label>
+                    <select
+                        v-model="createForm.program_id"
+                        required
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    >
+                        <option
+                            v-for="prog in programs"
+                            :key="prog.id"
+                            :value="prog.id"
+                        >
+                            {{ prog.regulatory_body?.code }} —
+                            {{ prog.name }} ({{ prog.cadre_code }})
+                        </option>
+                    </select>
+                    <div
+                        v-if="selectedCreateProgram"
+                        class="mt-1 space-y-0.5 text-[11px]"
+                    >
+                        <p class="text-slate-500 dark:text-slate-400">
+                            Department:
+                            <strong class="text-slate-700 dark:text-slate-200">
+                                {{ selectedCreateProgram.department_name }}
+                            </strong>
+                        </p>
+                        <p
+                            v-if="selectedCreateProgram.grading_system"
+                            class="text-emerald-700 dark:text-emerald-400"
+                        >
+                            Grading System:
+                            {{ selectedCreateProgram.grading_system.name }}
+                            (0.00 –
+                            {{
+                                selectedCreateProgram.grading_system.scale_max
+                            }})
+                        </p>
+                        <p v-else class="text-amber-700 dark:text-amber-400">
+                            No Grading System assigned — set one in Academic
+                            Setup to print Qualifying Statements.
+                        </p>
+                    </div>
+                    <p
+                        v-if="createForm.errors.program_id"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.program_id }}
+                    </p>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Candidate Full Name <span class="text-red-600">*</span>
+                    </label>
+                    <input
+                        v-model="createForm.full_name"
+                        type="text"
+                        required
+                        placeholder="e.g. RAHAMA MUSTAPHA"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    />
+                    <p
+                        v-if="createForm.errors.full_name"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.full_name }}
+                    </p>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Matric Number (Qualifying)
+                    </label>
+                    <input
+                        v-model="createForm.matric_number"
+                        type="text"
+                        placeholder="e.g. CSHT/CHEW/23/001"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    />
+                    <p
+                        v-if="createForm.errors.matric_number"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.matric_number }}
+                    </p>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Exam Number (Optional)
+                    </label>
+                    <input
+                        v-model="createForm.exam_number"
+                        type="text"
+                        placeholder="Defaults to Matric No."
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    />
+                    <p
+                        v-if="createForm.errors.exam_number"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.exam_number }}
+                    </p>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Graduation Session
+                    </label>
+                    <input
+                        v-model="createForm.graduation_session"
+                        type="text"
+                        list="qualifying-sessions-datalist"
+                        placeholder="e.g. 2025/2026"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    />
+                    <datalist id="qualifying-sessions-datalist">
+                        <option
+                            v-for="sess in qualifyingSessions"
+                            :key="sess"
+                            :value="sess"
+                        />
+                    </datalist>
+                    <p
+                        v-if="createForm.errors.graduation_session"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.graduation_session }}
+                    </p>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Career CGPA
+                        <span
+                            v-if="selectedCreateProgram?.grading_system"
+                            class="text-slate-500"
+                        >
+                            (0–{{
+                                selectedCreateProgram.grading_system.scale_max
+                            }})
+                        </span>
+                    </label>
+                    <input
+                        v-model="createForm.cgpa"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        :max="
+                            selectedCreateProgram?.grading_system?.scale_max ??
+                            10
+                        "
+                        placeholder="e.g. 3.65"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    />
+                    <p
+                        v-if="liveCreateClassification"
+                        class="mt-1 text-xs font-semibold"
+                        :class="
+                            liveCreateClassification.is_passing
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-red-600'
+                        "
+                    >
+                        Grade: {{ liveCreateClassification.classification }}
+                    </p>
+                    <p
+                        v-if="createForm.errors.cgpa"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.cgpa }}
+                    </p>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Passport Photo (JPG, PNG, WEBP — max 5 MB)
+                    </label>
+                    <div class="mt-1 flex items-center gap-3">
+                        <img
+                            v-if="createPassportPreview"
+                            :src="createPassportPreview"
+                            alt="Passport preview"
+                            class="h-12 w-12 shrink-0 rounded-lg border border-slate-300 object-cover dark:border-slate-700"
+                        />
+                        <input
+                            ref="createPassportInput"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            class="block w-full min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            @change="onCreatePassportSelect"
+                        />
+                        <button
+                            v-if="createForm.passport"
+                            type="button"
+                            class="shrink-0 rounded border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                            @click="clearCreatePassport"
+                        >
+                            Clear
+                        </button>
+                    </div>
+                    <p
+                        v-if="createForm.errors.passport"
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{ createForm.errors.passport }}
+                    </p>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        Gender
+                    </label>
+                    <select
+                        v-model="createForm.gender"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    >
+                        <option value="">— Optional —</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label
+                            class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                        >
+                            Entry Year
+                        </label>
+                        <input
+                            v-model="createForm.entry_year"
+                            type="number"
+                            placeholder="2023"
+                            class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        />
+                    </div>
+                    <div>
+                        <label
+                            class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                        >
+                            Grad. Year
+                        </label>
+                        <input
+                            v-model="createForm.graduation_year"
+                            type="number"
+                            placeholder="2026"
+                            class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        />
+                    </div>
+                </div>
+
+                <div
+                    class="flex flex-wrap items-center gap-2 pt-1 sm:col-span-2 lg:col-span-4"
+                >
+                    <button
+                        type="submit"
+                        :disabled="createForm.processing"
+                        class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-700"
+                    >
+                        {{
+                            createForm.processing &&
+                            !createForm.print_qualifying
+                                ? 'Saving...'
+                                : 'Create Student'
+                        }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="
+                            createForm.processing ||
+                            !canCreateAndPrintQualifying
+                        "
+                        :title="
+                            canCreateAndPrintQualifying
+                                ? 'Save student and open School Qualifying Statement print view'
+                                : 'Provide Full Name, Matric Number, Graduation Session, and a passing CGPA on a graded programme'
+                        "
+                        class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
+                        @click="submitCreateStudent(true)"
+                    >
+                        {{
+                            createForm.processing && createForm.print_qualifying
+                                ? 'Creating & Opening...'
+                                : 'Create & Print Qualifying Statement'
+                        }}
+                    </button>
+                </div>
+            </form>
+        </section>
 
         <!-- Collapsible Bulk CGPA Import Panel -->
         <section
@@ -809,7 +1284,19 @@ function submitCgpaCommit() {
                                 </span>
                                 <span v-else class="text-slate-400">—</span>
                             </td>
-                            <td class="py-2 text-right">
+                            <td class="space-x-3 py-2 text-right">
+                                <Link
+                                    v-if="
+                                        student.qualifying_ineligible_reason ===
+                                        null
+                                    "
+                                    :href="
+                                        printQualifyingSingle.url(student.id)
+                                    "
+                                    class="font-semibold text-amber-700 hover:underline dark:text-amber-400"
+                                >
+                                    Qualifying
+                                </Link>
                                 <button
                                     type="button"
                                     class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"

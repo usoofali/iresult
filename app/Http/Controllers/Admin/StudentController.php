@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Program;
 use App\Models\Student;
+use App\Services\PassportImportService;
 use App\Services\StudentCgpaImportService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,7 +33,15 @@ class StudentController extends Controller
                 'gradingSystem.bands',
             ])
             ->orderBy('name')
-            ->get(['id', 'regulatory_body_id', 'grading_system_id', 'name', 'cadre_code']);
+            ->get(['id', 'regulatory_body_id', 'grading_system_id', 'name', 'department_name', 'cadre_code']);
+
+        $qualifyingSessions = Student::query()
+            ->whereNotNull('graduation_session')
+            ->where('graduation_session', '!=', '')
+            ->select('graduation_session')
+            ->distinct()
+            ->orderByDesc('graduation_session')
+            ->pluck('graduation_session');
 
         $students = Student::query()
             ->with([
@@ -92,6 +102,7 @@ class StudentController extends Controller
         return Inertia::render('admin/Students', [
             'students' => $students,
             'programs' => $programs,
+            'qualifyingSessions' => $qualifyingSessions,
             'filters' => [
                 'program_id' => $programId > 0 ? $programId : null,
                 'search' => $search !== '' ? $search : null,
@@ -100,6 +111,127 @@ class StudentController extends Controller
             ],
             'cgpaImportPreview' => $request->session()->get('student_cgpa_import_preview'),
         ]);
+    }
+
+    public function store(Request $request, PassportImportService $passportImporter): RedirectResponse
+    {
+        $normalizedMatric = $request->filled('matric_number')
+            ? Student::normalizeExamNumber($request->string('matric_number')->toString())
+            : null;
+        $normalizedExam = $request->filled('exam_number')
+            ? Student::normalizeExamNumber($request->string('exam_number')->toString())
+            : $normalizedMatric;
+
+        $request->merge([
+            'matric_number' => $normalizedMatric,
+            'exam_number' => $normalizedExam,
+        ]);
+
+        $program = $request->integer('program_id') > 0
+            ? Program::query()->with('gradingSystem.bands')->find($request->integer('program_id'))
+            : null;
+        $gradingSystem = $program?->gradingSystem;
+        $maxCgpa = $gradingSystem !== null ? (float) $gradingSystem->scale_max : 10.0;
+
+        $validated = $request->validate([
+            'program_id' => ['required', 'integer', 'exists:programs,id'],
+            'full_name' => ['required', 'string', 'max:255'],
+            'matric_number' => [
+                'nullable',
+                'required_without:exam_number',
+                'string',
+                'max:100',
+                Rule::unique('students', 'matric_number'),
+            ],
+            'exam_number' => [
+                'nullable',
+                'required_without:matric_number',
+                'string',
+                'max:100',
+                Rule::unique('students', 'exam_number'),
+            ],
+            'gender' => ['nullable', 'string', 'max:20'],
+            'entry_year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
+            'graduation_year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
+            'graduation_session' => ['nullable', 'string', 'max:50'],
+            'cgpa' => ['nullable', 'numeric', 'min:0', 'max:'.$maxCgpa],
+            'passport' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'academic_record' => ['nullable', 'string', 'max:100'],
+            'conduct' => ['nullable', 'string', 'max:100'],
+            'testimonial_comment' => ['nullable', 'string', 'max:150'],
+            'print_qualifying' => ['nullable', 'boolean'],
+        ]);
+
+        if (isset($validated['cgpa']) && $validated['cgpa'] !== '' && $gradingSystem !== null) {
+            $band = $gradingSystem->classifyCgpa((float) $validated['cgpa']);
+            if ($band === null) {
+                return back()->withErrors([
+                    'cgpa' => "CGPA {$validated['cgpa']} does not fall into any configured band of [{$gradingSystem->name}].",
+                ]);
+            }
+        }
+
+        $academicRecord = isset($validated['academic_record']) && trim((string) $validated['academic_record']) !== ''
+            ? trim((string) $validated['academic_record'])
+            : 'Good';
+        $conduct = isset($validated['conduct']) && trim((string) $validated['conduct']) !== ''
+            ? trim((string) $validated['conduct'])
+            : 'Good';
+        $testimonialComment = isset($validated['testimonial_comment']) && trim((string) $validated['testimonial_comment']) !== ''
+            ? trim((string) $validated['testimonial_comment'])
+            : 'Satisfactory';
+
+        try {
+            $student = DB::transaction(function () use (
+                $request,
+                $validated,
+                $academicRecord,
+                $conduct,
+                $testimonialComment,
+                $passportImporter,
+            ): Student {
+                $student = Student::query()->create([
+                    'program_id' => (int) $validated['program_id'],
+                    'exam_number' => (string) ($validated['exam_number'] ?? $validated['matric_number']),
+                    'matric_number' => isset($validated['matric_number']) && trim((string) $validated['matric_number']) !== ''
+                        ? trim((string) $validated['matric_number'])
+                        : null,
+                    'full_name' => trim((string) $validated['full_name']),
+                    'gender' => isset($validated['gender']) && trim((string) $validated['gender']) !== ''
+                        ? trim((string) $validated['gender'])
+                        : null,
+                    'entry_year' => $validated['entry_year'] ?? null,
+                    'graduation_year' => $validated['graduation_year'] ?? null,
+                    'graduation_session' => isset($validated['graduation_session']) && trim((string) $validated['graduation_session']) !== ''
+                        ? trim((string) $validated['graduation_session'])
+                        : null,
+                    'cgpa' => isset($validated['cgpa']) && $validated['cgpa'] !== ''
+                        ? round((float) $validated['cgpa'], 2)
+                        : null,
+                    'academic_record' => $academicRecord,
+                    'conduct' => $conduct,
+                    'testimonial_comment' => $testimonialComment,
+                ]);
+
+                if ($request->hasFile('passport')) {
+                    $passportImporter->importSingleForStudent($student, $request->file('passport'));
+                }
+
+                return $student;
+            });
+        } catch (RuntimeException $exception) {
+            return back()->withErrors([
+                'passport' => $exception->getMessage(),
+            ]);
+        }
+
+        if ($request->boolean('print_qualifying') && $student->isEligibleForSchoolQualifying()) {
+            return redirect()->route('admin.documents.qualifying.preview', $student);
+        }
+
+        return redirect()
+            ->route('admin.students.index')
+            ->with('success', "Created student record for {$student->full_name} ({$student->exam_number}).");
     }
 
     public function update(Request $request, Student $student): RedirectResponse

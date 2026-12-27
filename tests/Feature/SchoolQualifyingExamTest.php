@@ -327,3 +327,101 @@ test('qualifying statement printing requires matric number, graduation session, 
     $verify->assertSee('School Qualifying Examinations Result');
     $verify->assertSee('Distinction');
 });
+
+test('admin can create a student record with passport and print qualifying statement immediately', function (): void {
+    Storage::fake('public');
+
+    $admin = User::factory()->admin()->create();
+    $gradingSystem = GradingSystem::factory()->create(['name' => 'NBTE 4.00 Scale', 'scale_max' => 4.00]);
+    $program = Program::factory()->create([
+        'name' => 'Community Health Extension Worker',
+        'department_name' => 'Department of Community Health',
+        'grading_system_id' => $gradingSystem->id,
+    ]);
+
+    // Missing both matric_number and exam_number is rejected
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'AISHATU BELLO',
+        ])
+        ->assertSessionHasErrors(['matric_number', 'exam_number']);
+
+    // CGPA exceeding programme grading system scale is rejected
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'AISHATU BELLO',
+            'matric_number' => 'CSHT/CHEW/24/101',
+            'graduation_session' => '2025/2026',
+            'cgpa' => 4.50,
+        ])
+        ->assertSessionHasErrors('cgpa');
+
+    // Create a student with passport upload (exam_number defaults to matric_number)
+    $passport = UploadedFile::fake()->image('passport.jpg', 300, 300);
+
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'AISHATU BELLO',
+            'matric_number' => 'csht/chew/24/101',
+            'graduation_session' => '2025/2026',
+            'cgpa' => 3.75,
+            'gender' => 'Female',
+            'entry_year' => 2023,
+            'graduation_year' => 2026,
+            'passport' => $passport,
+        ])
+        ->assertRedirect(route('admin.students.index'))
+        ->assertSessionHas('success');
+
+    $student = Student::query()->where('matric_number', 'CSHT/CHEW/24/101')->firstOrFail();
+    expect($student->exam_number)->toBe('CSHT/CHEW/24/101');
+    expect($student->full_name)->toBe('AISHATU BELLO');
+    expect((float) $student->cgpa)->toBe(3.75);
+    expect($student->qualifyingBand()?->classification)->toBe('Distinction');
+    expect($student->isEligibleForSchoolQualifying())->toBeTrue();
+    expect($student->passport_path)->toBe('passports/CSHTCHEW24101.jpg');
+    Storage::disk('public')->assertExists('passports/CSHTCHEW24101.jpg');
+
+    // Duplicate matric_number is rejected
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'DUPLICATE CANDIDATE',
+            'matric_number' => 'CSHT/CHEW/24/101',
+        ])
+        ->assertSessionHasErrors('matric_number');
+
+    // Create & immediately redirect to print Qualifying Statement
+    $passportTwo = UploadedFile::fake()->image('passport2.png', 240, 240);
+
+    $response = $this->actingAs($admin)
+        ->followingRedirects()
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'SULEIMAN USMAN',
+            'matric_number' => 'CSHT/CHEW/24/102',
+            'graduation_session' => '2025/2026',
+            'cgpa' => 3.25,
+            'passport' => $passportTwo,
+            'print_qualifying' => true,
+        ]);
+
+    $response->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('admin/PrintQualifyingStatements')
+            ->has('documents', 1)
+            ->where('documents.0.snapshot.student.full_name', 'SULEIMAN USMAN')
+            ->where('documents.0.snapshot.student.matric_number', 'CSHT/CHEW/24/102')
+            ->where('documents.0.snapshot.student.passport_url', '/storage/passports/CSHTCHEW24102.jpg')
+            ->where('documents.0.snapshot.program.name', 'Community Health Extension Worker')
+            ->where('documents.0.snapshot.program.department_name', 'Department of Community Health')
+            ->where('documents.0.snapshot.qualifying.classification', 'Upper Credit')
+        );
+
+    expect(IssuedDocument::query()
+        ->where('document_type', DocumentType::SchoolQualifying->value)
+        ->count())->toBe(1);
+});

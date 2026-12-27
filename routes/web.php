@@ -96,6 +96,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         // Student Directory, CGPA & Testimonial Evaluations
         Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+        Route::post('/students', [StudentController::class, 'store'])->name('students.store');
         Route::put('/students/{student}', [StudentController::class, 'update'])->name('students.update');
         Route::get('/students/cgpa-template/{program}', [StudentController::class, 'cgpaTemplate'])->name('students.cgpa.template');
         Route::post('/students/cgpa-import/preview', [StudentController::class, 'previewCgpaImport'])->name('students.cgpa.preview');
