@@ -334,7 +334,7 @@ function triggerPrint() {
                             <p>
                                 We confirm that the above-named graduate has
                                 fulfilled all institutional academic
-                                requirements and sat for the National Qualifying
+                                requirements and sat for the National Professional
                                 Examination conducted by the
                                 <strong class="text-slate-950">{{
                                     bodyDisplayName(doc)
