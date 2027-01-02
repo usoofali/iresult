@@ -425,3 +425,123 @@ test('admin can create a student record with passport and print qualifying state
         ->where('document_type', DocumentType::SchoolQualifying->value)
         ->count())->toBe(1);
 });
+
+test('student create and edit strictly validate graduation session, cgpa precision, gender, entry year, and evaluation selects', function (): void {
+    $admin = User::factory()->admin()->create();
+    $gradingSystem = GradingSystem::factory()->create(['name' => 'NBTE 4.00 Scale', 'scale_max' => 4.00]);
+    $program = Program::factory()->create(['grading_system_id' => $gradingSystem->id]);
+
+    // Invalid graduation session formats rejected on create
+    foreach (['2025', '2025-2026', '2025/2027', '2026/2025', '2025/2025'] as $badSession) {
+        $this->actingAs($admin)
+            ->post(route('admin.students.store'), [
+                'program_id' => $program->id,
+                'full_name' => 'TEST STUDENT',
+                'matric_number' => 'CSHT/VAL/24/001',
+                'graduation_session' => $badSession,
+            ])
+            ->assertSessionHasErrors('graduation_session');
+    }
+
+    // Invalid CGPA (>2 decimal places), invalid gender, 2-digit entry year, graduation < entry year, and arbitrary evaluation values rejected
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'TEST STUDENT',
+            'matric_number' => 'CSHT/VAL/24/001',
+            'graduation_session' => '2025/2026',
+            'cgpa' => '3.654',
+            'gender' => 'Other',
+            'entry_year' => 23,
+            'graduation_year' => 2022,
+            'academic_record' => 'Random Text',
+            'conduct' => 'Random Conduct',
+            'testimonial_comment' => 'Random Comment',
+        ])
+        ->assertSessionHasErrors([
+            'cgpa',
+            'gender',
+            'entry_year',
+            'academic_record',
+            'conduct',
+            'testimonial_comment',
+        ]);
+
+    // Graduation year earlier than valid 4-digit entry year is rejected
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'TEST STUDENT',
+            'matric_number' => 'CSHT/VAL/24/001',
+            'entry_year' => 2025,
+            'graduation_year' => 2024,
+        ])
+        ->assertSessionHasErrors('graduation_year');
+
+    // Valid student creation defaults evaluation fields to average options
+    $this->actingAs($admin)
+        ->post(route('admin.students.store'), [
+            'program_id' => $program->id,
+            'full_name' => 'FATIMA GARBA',
+            'matric_number' => 'CSHT/VAL/24/001',
+            'graduation_session' => '2025/2026',
+            'cgpa' => '3.65',
+            'gender' => 'Female',
+            'entry_year' => 2023,
+            'graduation_year' => 2026,
+        ])
+        ->assertRedirect(route('admin.students.index'))
+        ->assertSessionHas('success');
+
+    $student = Student::query()->where('matric_number', 'CSHT/VAL/24/001')->firstOrFail();
+    expect($student->academic_record)->toBe('Good');
+    expect($student->conduct)->toBe('Good');
+    expect($student->testimonial_comment)->toBe('Satisfactory performance; recommended.');
+
+    // Edit rejects invalid session, >2 decimal cgpa, and invalid comment
+    $this->actingAs($admin)
+        ->put(route('admin.students.update', $student), [
+            'full_name' => 'FATIMA GARBA',
+            'matric_number' => 'CSHT/VAL/24/001',
+            'graduation_session' => '2025/2028',
+            'cgpa' => '3.755',
+            'gender' => 'Invalid',
+            'entry_year' => 2025,
+            'graduation_year' => 2023,
+            'academic_record' => 'Not Allowed',
+            'conduct' => 'Not Allowed',
+            'testimonial_comment' => 'Not Allowed',
+        ])
+        ->assertSessionHasErrors([
+            'graduation_session',
+            'cgpa',
+            'gender',
+            'graduation_year',
+            'academic_record',
+            'conduct',
+            'testimonial_comment',
+        ]);
+
+    // Edit succeeds with curated select values and valid consecutive session
+    $this->actingAs($admin)
+        ->put(route('admin.students.update', $student), [
+            'full_name' => 'FATIMA GARBA',
+            'matric_number' => 'CSHT/VAL/24/001',
+            'graduation_session' => '2026/2027',
+            'cgpa' => '3.80',
+            'gender' => 'Female',
+            'entry_year' => 2024,
+            'graduation_year' => 2027,
+            'academic_record' => 'Very Good',
+            'conduct' => 'Exemplary',
+            'testimonial_comment' => 'Outstanding performance; highly recommended.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $student->refresh();
+    expect($student->graduation_session)->toBe('2026/2027');
+    expect($student->academic_record)->toBe('Very Good');
+    expect($student->conduct)->toBe('Exemplary');
+    expect($student->testimonial_comment)->toBe('Outstanding performance; highly recommended.');
+});

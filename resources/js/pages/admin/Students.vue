@@ -87,6 +87,18 @@ type CgpaImportPreview = {
     }[];
 };
 
+type EvaluationOptions = {
+    genders: string[];
+    academic_records: string[];
+    conducts: string[];
+    comments: string[];
+    defaults: {
+        academic_record: string;
+        conduct: string;
+        testimonial_comment: string;
+    };
+};
+
 const props = defineProps<{
     students: {
         data: StudentRow[];
@@ -95,6 +107,7 @@ const props = defineProps<{
     };
     programs: ProgramOption[];
     qualifyingSessions: string[];
+    evaluationOptions: EvaluationOptions;
     filters: {
         program_id: number | null;
         search: string | null;
@@ -103,6 +116,138 @@ const props = defineProps<{
     };
     cgpaImportPreview: CgpaImportPreview | null;
 }>();
+
+function validateGraduationSession(value: string): string | null {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+        return null;
+    }
+
+    const match = /^(\d{4})\/(\d{4})$/.exec(trimmed);
+    if (!match) {
+        return 'Must be in YYYY/YYYY consecutive year format (e.g. 2025/2026).';
+    }
+
+    const startYear = Number(match[1]);
+    const endYear = Number(match[2]);
+    if (startYear < 1990 || startYear > 2099 || endYear !== startYear + 1) {
+        return 'Second year must immediately follow the first (e.g. 2025/2026).';
+    }
+
+    return null;
+}
+
+function validateCgpa(
+    value: string | number,
+    scaleMax: number | null,
+): string | null {
+    const trimmed = String(value ?? '').trim();
+    if (trimmed === '') {
+        return null;
+    }
+
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+        return 'Enter a valid number with up to 2 decimal places (e.g. 3.65).';
+    }
+
+    const numeric = Number(trimmed);
+    const maxAllowed = scaleMax ?? 10;
+    if (Number.isNaN(numeric) || numeric < 0 || numeric > maxAllowed) {
+        return `CGPA must be between 0.00 and ${maxAllowed.toFixed(2)}.`;
+    }
+
+    return null;
+}
+
+function sanitizeCgpaInput(raw: string): string {
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    const dotIndex = cleaned.indexOf('.');
+    if (dotIndex === -1) {
+        return cleaned;
+    }
+
+    const integerPart = cleaned.slice(0, dotIndex);
+    const decimalPart = cleaned
+        .slice(dotIndex + 1)
+        .replace(/\./g, '')
+        .slice(0, 2);
+
+    return `${integerPart}.${decimalPart}`;
+}
+
+function formatCgpaOnBlur(value: string | number): string {
+    const trimmed = String(value ?? '').trim();
+    if (trimmed === '' || !/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+        return trimmed;
+    }
+
+    return Number(trimmed).toFixed(2);
+}
+
+function validateYear(
+    value: string | number,
+    label: string,
+): string | null {
+    const trimmed = String(value ?? '').trim();
+    if (trimmed === '') {
+        return null;
+    }
+
+    if (!/^\d{4}$/.test(trimmed)) {
+        return `${label} must be a 4-digit year (e.g. 2023).`;
+    }
+
+    const year = Number(trimmed);
+    if (year < 1990 || year > 2100) {
+        return `${label} must be between 1990 and 2100.`;
+    }
+
+    return null;
+}
+
+function validateGraduationYear(
+    gradValue: string | number,
+    entryValue: string | number,
+): string | null {
+    const baseError = validateYear(gradValue, 'Graduation year');
+    if (baseError !== null) {
+        return baseError;
+    }
+
+    const gradTrimmed = String(gradValue ?? '').trim();
+    const entryTrimmed = String(entryValue ?? '').trim();
+    if (
+        gradTrimmed !== '' &&
+        entryTrimmed !== '' &&
+        /^\d{4}$/.test(entryTrimmed) &&
+        Number(gradTrimmed) < Number(entryTrimmed)
+    ) {
+        return 'Graduation year cannot be earlier than entry year.';
+    }
+
+    return null;
+}
+
+function validateGender(value: string): string | null {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+        return null;
+    }
+
+    if (!props.evaluationOptions.genders.includes(trimmed)) {
+        return 'Select either Male or Female.';
+    }
+
+    return null;
+}
+
+function optionsWithCurrent(options: string[], current: string): string[] {
+    if (current.trim() !== '' && !options.includes(current)) {
+        return [...options, current];
+    }
+
+    return options;
+}
 
 const showCreatePanel = ref(false);
 const showImportPanel = ref(props.cgpaImportPreview !== null);
@@ -136,9 +281,9 @@ const createForm = useForm<{
     graduation_session: '',
     cgpa: '',
     passport: null,
-    academic_record: 'Good',
-    conduct: 'Good',
-    testimonial_comment: 'Satisfactory',
+    academic_record: props.evaluationOptions.defaults.academic_record,
+    conduct: props.evaluationOptions.defaults.conduct,
+    testimonial_comment: props.evaluationOptions.defaults.testimonial_comment,
     print_qualifying: false,
 });
 
@@ -148,7 +293,34 @@ const selectedCreateProgram = computed(
         null,
 );
 
+const createValidation = computed(() => {
+    const scaleMax = selectedCreateProgram.value?.grading_system
+        ? Number(selectedCreateProgram.value.grading_system.scale_max)
+        : null;
+
+    return {
+        graduation_session: validateGraduationSession(
+            createForm.graduation_session,
+        ),
+        cgpa: validateCgpa(createForm.cgpa, scaleMax),
+        gender: validateGender(createForm.gender),
+        entry_year: validateYear(createForm.entry_year, 'Entry year'),
+        graduation_year: validateGraduationYear(
+            createForm.graduation_year,
+            createForm.entry_year,
+        ),
+    };
+});
+
+const createHasValidationErrors = computed(() =>
+    Object.values(createValidation.value).some((err) => err !== null),
+);
+
 const liveCreateClassification = computed(() => {
+    if (createValidation.value.cgpa !== null) {
+        return null;
+    }
+
     const raw = createForm.cgpa;
     if (raw === '' || raw === null || Number.isNaN(Number(raw))) {
         return null;
@@ -166,12 +338,24 @@ const liveCreateClassification = computed(() => {
 
 const canCreateAndPrintQualifying = computed(
     () =>
+        !createHasValidationErrors.value &&
         createForm.full_name.trim() !== '' &&
         createForm.matric_number.trim() !== '' &&
         createForm.graduation_session.trim() !== '' &&
         liveCreateClassification.value !== null &&
         liveCreateClassification.value.is_passing,
 );
+
+function onCreateCgpaInput(event: Event) {
+    const target = event.target as HTMLInputElement;
+    const sanitized = sanitizeCgpaInput(target.value);
+    createForm.cgpa = sanitized;
+    target.value = sanitized;
+}
+
+function onCreateCgpaBlur() {
+    createForm.cgpa = formatCgpaOnBlur(createForm.cgpa);
+}
 
 function clearCreatePassport() {
     if (createPassportPreview.value !== null) {
@@ -200,6 +384,11 @@ function onCreatePassportSelect(event: Event) {
 }
 
 function submitCreateStudent(printAfter = false) {
+    if (createHasValidationErrors.value) {
+        return;
+    }
+
+    createForm.cgpa = formatCgpaOnBlur(createForm.cgpa);
     createForm.print_qualifying = printAfter;
     createForm.post(storeStudent.url(), {
         forceFormData: true,
@@ -216,6 +405,11 @@ function submitCreateStudent(printAfter = false) {
                 'cgpa',
                 'passport',
             );
+            createForm.academic_record =
+                props.evaluationOptions.defaults.academic_record;
+            createForm.conduct = props.evaluationOptions.defaults.conduct;
+            createForm.testimonial_comment =
+                props.evaluationOptions.defaults.testimonial_comment;
             createForm.print_qualifying = false;
             clearCreatePassport();
             if (!printAfter) {
@@ -270,9 +464,9 @@ const editForm = useForm({
     graduation_year: '' as string | number,
     graduation_session: '',
     cgpa: '' as string | number,
-    academic_record: 'Good',
-    conduct: 'Good',
-    testimonial_comment: 'Satisfactory',
+    academic_record: props.evaluationOptions.defaults.academic_record,
+    conduct: props.evaluationOptions.defaults.conduct,
+    testimonial_comment: props.evaluationOptions.defaults.testimonial_comment,
 });
 
 const editingProgram = computed(() => {
@@ -286,7 +480,52 @@ const editingProgram = computed(() => {
     );
 });
 
+const editValidation = computed(() => {
+    const scaleMax = editingProgram.value?.grading_system
+        ? Number(editingProgram.value.grading_system.scale_max)
+        : null;
+
+    return {
+        graduation_session: validateGraduationSession(
+            editForm.graduation_session,
+        ),
+        cgpa: validateCgpa(editForm.cgpa, scaleMax),
+        gender: validateGender(editForm.gender),
+        entry_year: validateYear(editForm.entry_year, 'Entry year'),
+        graduation_year: validateGraduationYear(
+            editForm.graduation_year,
+            editForm.entry_year,
+        ),
+    };
+});
+
+const editHasValidationErrors = computed(() =>
+    Object.values(editValidation.value).some((err) => err !== null),
+);
+
+const editAcademicRecordOptions = computed(() =>
+    optionsWithCurrent(
+        props.evaluationOptions.academic_records,
+        editForm.academic_record,
+    ),
+);
+
+const editConductOptions = computed(() =>
+    optionsWithCurrent(props.evaluationOptions.conducts, editForm.conduct),
+);
+
+const editCommentOptions = computed(() =>
+    optionsWithCurrent(
+        props.evaluationOptions.comments,
+        editForm.testimonial_comment,
+    ),
+);
+
 const liveEditClassification = computed(() => {
+    if (editValidation.value.cgpa !== null) {
+        return null;
+    }
+
     const raw = editForm.cgpa;
     if (raw === '' || raw === null || Number.isNaN(Number(raw))) {
         return null;
@@ -301,6 +540,17 @@ const liveEditClassification = computed(() => {
         ) ?? null
     );
 });
+
+function onEditCgpaInput(event: Event) {
+    const target = event.target as HTMLInputElement;
+    const sanitized = sanitizeCgpaInput(target.value);
+    editForm.cgpa = sanitized;
+    target.value = sanitized;
+}
+
+function onEditCgpaBlur() {
+    editForm.cgpa = formatCgpaOnBlur(editForm.cgpa);
+}
 
 function applyFilter() {
     router.get(
@@ -333,10 +583,11 @@ function openEdit(student: StudentRow) {
 }
 
 function saveEdit() {
-    if (!editingStudent.value) {
+    if (!editingStudent.value || editHasValidationErrors.value) {
         return;
     }
 
+    editForm.cgpa = formatCgpaOnBlur(editForm.cgpa);
     editForm.put(updateStudent.url(editingStudent.value.id), {
         preserveScroll: true,
         onSuccess: () => {
@@ -562,14 +813,21 @@ function submitCgpaCommit() {
                     <label
                         class="block text-xs font-medium text-slate-600 dark:text-slate-400"
                     >
-                        Graduation Session
+                        Graduation Session (YYYY/YYYY)
                     </label>
                     <input
                         v-model="createForm.graduation_session"
                         type="text"
                         list="qualifying-sessions-datalist"
+                        maxlength="9"
                         placeholder="e.g. 2025/2026"
-                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="mt-1 w-full min-w-0 rounded-lg border px-3 py-2 text-sm dark:bg-slate-800"
+                        :class="
+                            createValidation.graduation_session ||
+                            createForm.errors.graduation_session
+                                ? 'border-red-500 dark:border-red-500'
+                                : 'border-slate-300 dark:border-slate-700'
+                        "
                     />
                     <datalist id="qualifying-sessions-datalist">
                         <option
@@ -579,10 +837,16 @@ function submitCgpaCommit() {
                         />
                     </datalist>
                     <p
-                        v-if="createForm.errors.graduation_session"
+                        v-if="
+                            createValidation.graduation_session ||
+                            createForm.errors.graduation_session
+                        "
                         class="mt-1 text-xs text-red-600"
                     >
-                        {{ createForm.errors.graduation_session }}
+                        {{
+                            createValidation.graduation_session ??
+                            createForm.errors.graduation_session
+                        }}
                     </p>
                 </div>
 
@@ -595,22 +859,24 @@ function submitCgpaCommit() {
                             v-if="selectedCreateProgram?.grading_system"
                             class="text-slate-500"
                         >
-                            (0–{{
+                            (0.00–{{
                                 selectedCreateProgram.grading_system.scale_max
                             }})
                         </span>
                     </label>
                     <input
-                        v-model="createForm.cgpa"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        :max="
-                            selectedCreateProgram?.grading_system?.scale_max ??
-                            10
-                        "
+                        :value="createForm.cgpa"
+                        type="text"
+                        inputmode="decimal"
                         placeholder="e.g. 3.65"
-                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="mt-1 w-full min-w-0 rounded-lg border px-3 py-2 text-sm dark:bg-slate-800"
+                        :class="
+                            createValidation.cgpa || createForm.errors.cgpa
+                                ? 'border-red-500 dark:border-red-500'
+                                : 'border-slate-300 dark:border-slate-700'
+                        "
+                        @input="onCreateCgpaInput"
+                        @blur="onCreateCgpaBlur"
                     />
                     <p
                         v-if="liveCreateClassification"
@@ -624,10 +890,10 @@ function submitCgpaCommit() {
                         Grade: {{ liveCreateClassification.classification }}
                     </p>
                     <p
-                        v-if="createForm.errors.cgpa"
+                        v-if="createValidation.cgpa || createForm.errors.cgpa"
                         class="mt-1 text-xs text-red-600"
                     >
-                        {{ createForm.errors.cgpa }}
+                        {{ createValidation.cgpa ?? createForm.errors.cgpa }}
                     </p>
                 </div>
 
@@ -676,12 +942,32 @@ function submitCgpaCommit() {
                     </label>
                     <select
                         v-model="createForm.gender"
-                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                        class="mt-1 w-full min-w-0 rounded-lg border px-3 py-2 text-sm dark:bg-slate-800"
+                        :class="
+                            createValidation.gender || createForm.errors.gender
+                                ? 'border-red-500 dark:border-red-500'
+                                : 'border-slate-300 dark:border-slate-700'
+                        "
                     >
                         <option value="">— Optional —</option>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
+                        <option
+                            v-for="gender in evaluationOptions.genders"
+                            :key="gender"
+                            :value="gender"
+                        >
+                            {{ gender }}
+                        </option>
                     </select>
+                    <p
+                        v-if="
+                            createValidation.gender || createForm.errors.gender
+                        "
+                        class="mt-1 text-xs text-red-600"
+                    >
+                        {{
+                            createValidation.gender ?? createForm.errors.gender
+                        }}
+                    </p>
                 </div>
 
                 <div class="grid grid-cols-2 gap-2">
@@ -694,9 +980,29 @@ function submitCgpaCommit() {
                         <input
                             v-model="createForm.entry_year"
                             type="number"
+                            min="1990"
+                            max="2100"
                             placeholder="2023"
-                            class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            class="mt-1 w-full min-w-0 rounded-lg border px-2.5 py-2 text-sm dark:bg-slate-800"
+                            :class="
+                                createValidation.entry_year ||
+                                createForm.errors.entry_year
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
                         />
+                        <p
+                            v-if="
+                                createValidation.entry_year ||
+                                createForm.errors.entry_year
+                            "
+                            class="mt-1 text-[11px] text-red-600"
+                        >
+                            {{
+                                createValidation.entry_year ??
+                                createForm.errors.entry_year
+                            }}
+                        </p>
                     </div>
                     <div>
                         <label
@@ -707,10 +1013,90 @@ function submitCgpaCommit() {
                         <input
                             v-model="createForm.graduation_year"
                             type="number"
+                            min="1990"
+                            max="2100"
                             placeholder="2026"
-                            class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            class="mt-1 w-full min-w-0 rounded-lg border px-2.5 py-2 text-sm dark:bg-slate-800"
+                            :class="
+                                createValidation.graduation_year ||
+                                createForm.errors.graduation_year
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
                         />
+                        <p
+                            v-if="
+                                createValidation.graduation_year ||
+                                createForm.errors.graduation_year
+                            "
+                            class="mt-1 text-[11px] text-red-600"
+                        >
+                            {{
+                                createValidation.graduation_year ??
+                                createForm.errors.graduation_year
+                            }}
+                        </p>
                     </div>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        1. Academic Record
+                    </label>
+                    <select
+                        v-model="createForm.academic_record"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    >
+                        <option
+                            v-for="opt in evaluationOptions.academic_records"
+                            :key="opt"
+                            :value="opt"
+                        >
+                            {{ opt }}
+                        </option>
+                    </select>
+                </div>
+
+                <div>
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        2. Conduct
+                    </label>
+                    <select
+                        v-model="createForm.conduct"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    >
+                        <option
+                            v-for="opt in evaluationOptions.conducts"
+                            :key="opt"
+                            :value="opt"
+                        >
+                            {{ opt }}
+                        </option>
+                    </select>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label
+                        class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    >
+                        3. Testimonial Comment
+                    </label>
+                    <select
+                        v-model="createForm.testimonial_comment"
+                        class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
+                    >
+                        <option
+                            v-for="opt in evaluationOptions.comments"
+                            :key="opt"
+                            :value="opt"
+                        >
+                            {{ opt }}
+                        </option>
+                    </select>
                 </div>
 
                 <div
@@ -718,8 +1104,10 @@ function submitCgpaCommit() {
                 >
                     <button
                         type="submit"
-                        :disabled="createForm.processing"
-                        class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-700"
+                        :disabled="
+                            createForm.processing || createHasValidationErrors
+                        "
+                        class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-slate-700"
                     >
                         {{
                             createForm.processing &&
@@ -1077,14 +1465,34 @@ function submitCgpaCommit() {
                     </div>
                     <div>
                         <label class="block text-xs font-medium"
-                            >Graduation Session (Qualifying)</label
+                            >Graduation Session (YYYY/YYYY)</label
                         >
                         <input
                             v-model="editForm.graduation_session"
                             type="text"
+                            list="qualifying-sessions-datalist"
+                            maxlength="9"
                             placeholder="e.g. 2025/2026"
-                            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            class="mt-1 w-full rounded-lg border bg-white px-3 py-1.5 text-sm dark:bg-slate-800"
+                            :class="
+                                editValidation.graduation_session ||
+                                editForm.errors.graduation_session
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
                         />
+                        <p
+                            v-if="
+                                editValidation.graduation_session ||
+                                editForm.errors.graduation_session
+                            "
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{
+                                editValidation.graduation_session ??
+                                editForm.errors.graduation_session
+                            }}
+                        </p>
                     </div>
                     <div>
                         <label class="block text-xs font-medium">
@@ -1093,21 +1501,24 @@ function submitCgpaCommit() {
                                 v-if="editingProgram?.grading_system"
                                 class="text-slate-500"
                             >
-                                (0–{{
+                                (0.00–{{
                                     editingProgram.grading_system.scale_max
                                 }})
                             </span>
                         </label>
                         <input
-                            v-model="editForm.cgpa"
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            :max="
-                                editingProgram?.grading_system?.scale_max ?? 10
-                            "
+                            :value="editForm.cgpa"
+                            type="text"
+                            inputmode="decimal"
                             placeholder="e.g. 3.65"
-                            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            class="mt-1 w-full rounded-lg border bg-white px-3 py-1.5 text-sm dark:bg-slate-800"
+                            :class="
+                                editValidation.cgpa || editForm.errors.cgpa
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
+                            @input="onEditCgpaInput"
+                            @blur="onEditCgpaBlur"
                         />
                         <p
                             v-if="liveEditClassification"
@@ -1121,10 +1532,41 @@ function submitCgpaCommit() {
                             Grade: {{ liveEditClassification.classification }}
                         </p>
                         <p
-                            v-if="editForm.errors.cgpa"
+                            v-if="editValidation.cgpa || editForm.errors.cgpa"
                             class="mt-1 text-xs text-red-600"
                         >
-                            {{ editForm.errors.cgpa }}
+                            {{ editValidation.cgpa ?? editForm.errors.cgpa }}
+                        </p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium">Gender</label>
+                        <select
+                            v-model="editForm.gender"
+                            class="mt-1 w-full rounded-lg border bg-white px-3 py-1.5 text-sm dark:bg-slate-800"
+                            :class="
+                                editValidation.gender || editForm.errors.gender
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
+                        >
+                            <option value="">— Optional —</option>
+                            <option
+                                v-for="gender in evaluationOptions.genders"
+                                :key="gender"
+                                :value="gender"
+                            >
+                                {{ gender }}
+                            </option>
+                        </select>
+                        <p
+                            v-if="
+                                editValidation.gender || editForm.errors.gender
+                            "
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{
+                                editValidation.gender ?? editForm.errors.gender
+                            }}
                         </p>
                     </div>
                     <div>
@@ -1134,9 +1576,29 @@ function submitCgpaCommit() {
                         <input
                             v-model="editForm.entry_year"
                             type="number"
+                            min="1990"
+                            max="2100"
                             placeholder="2023"
-                            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            class="mt-1 w-full rounded-lg border bg-white px-3 py-1.5 text-sm dark:bg-slate-800"
+                            :class="
+                                editValidation.entry_year ||
+                                editForm.errors.entry_year
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
                         />
+                        <p
+                            v-if="
+                                editValidation.entry_year ||
+                                editForm.errors.entry_year
+                            "
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{
+                                editValidation.entry_year ??
+                                editForm.errors.entry_year
+                            }}
+                        </p>
                     </div>
                     <div>
                         <label class="block text-xs font-medium"
@@ -1145,48 +1607,109 @@ function submitCgpaCommit() {
                         <input
                             v-model="editForm.graduation_year"
                             type="number"
+                            min="1990"
+                            max="2100"
                             placeholder="2026"
-                            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                            class="mt-1 w-full rounded-lg border bg-white px-3 py-1.5 text-sm dark:bg-slate-800"
+                            :class="
+                                editValidation.graduation_year ||
+                                editForm.errors.graduation_year
+                                    ? 'border-red-500 dark:border-red-500'
+                                    : 'border-slate-300 dark:border-slate-700'
+                            "
                         />
+                        <p
+                            v-if="
+                                editValidation.graduation_year ||
+                                editForm.errors.graduation_year
+                            "
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{
+                                editValidation.graduation_year ??
+                                editForm.errors.graduation_year
+                            }}
+                        </p>
                     </div>
                     <div>
                         <label class="block text-xs font-medium"
                             >1. Academic Record</label
                         >
-                        <input
+                        <select
                             v-model="editForm.academic_record"
-                            type="text"
                             required
                             class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        />
+                        >
+                            <option
+                                v-for="opt in editAcademicRecordOptions"
+                                :key="opt"
+                                :value="opt"
+                            >
+                                {{ opt }}
+                            </option>
+                        </select>
+                        <p
+                            v-if="editForm.errors.academic_record"
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{ editForm.errors.academic_record }}
+                        </p>
                     </div>
                     <div>
                         <label class="block text-xs font-medium"
                             >2. Conduct</label
                         >
-                        <input
+                        <select
                             v-model="editForm.conduct"
-                            type="text"
                             required
                             class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        />
+                        >
+                            <option
+                                v-for="opt in editConductOptions"
+                                :key="opt"
+                                :value="opt"
+                            >
+                                {{ opt }}
+                            </option>
+                        </select>
+                        <p
+                            v-if="editForm.errors.conduct"
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{ editForm.errors.conduct }}
+                        </p>
                     </div>
-                    <div class="sm:col-span-2 lg:col-span-3">
+                    <div class="sm:col-span-2 lg:col-span-2">
                         <label class="block text-xs font-medium"
                             >3. Comment</label
                         >
-                        <input
+                        <select
                             v-model="editForm.testimonial_comment"
-                            type="text"
                             required
                             class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-                        />
+                        >
+                            <option
+                                v-for="opt in editCommentOptions"
+                                :key="opt"
+                                :value="opt"
+                            >
+                                {{ opt }}
+                            </option>
+                        </select>
+                        <p
+                            v-if="editForm.errors.testimonial_comment"
+                            class="mt-1 text-xs text-red-600"
+                        >
+                            {{ editForm.errors.testimonial_comment }}
+                        </p>
                     </div>
                     <div class="sm:col-span-2 lg:col-span-4">
                         <button
                             type="submit"
-                            :disabled="editForm.processing"
-                            class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
+                            :disabled="
+                                editForm.processing || editHasValidationErrors
+                            "
+                            class="rounded-lg bg-emerald-800 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-40"
                         >
                             Save Student Profile
                         </button>

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Program;
 use App\Models\Student;
+use App\Rules\AcademicSessionRule;
 use App\Services\PassportImportService;
 use App\Services\StudentCgpaImportService;
+use App\Support\StudentEvaluationOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -103,6 +105,7 @@ class StudentController extends Controller
             'students' => $students,
             'programs' => $programs,
             'qualifyingSessions' => $qualifyingSessions,
+            'evaluationOptions' => StudentEvaluationOptions::toFrontendArray(),
             'filters' => [
                 'program_id' => $programId > 0 ? $programId : null,
                 'search' => $search !== '' ? $search : null,
@@ -133,6 +136,11 @@ class StudentController extends Controller
         $gradingSystem = $program?->gradingSystem;
         $maxCgpa = $gradingSystem !== null ? (float) $gradingSystem->scale_max : 10.0;
 
+        $graduationYearRules = ['nullable', 'integer', 'digits:4', 'min:1990', 'max:2100'];
+        if ($request->filled('entry_year')) {
+            $graduationYearRules[] = 'gte:entry_year';
+        }
+
         $validated = $request->validate([
             'program_id' => ['required', 'integer', 'exists:programs,id'],
             'full_name' => ['required', 'string', 'max:255'],
@@ -150,15 +158,15 @@ class StudentController extends Controller
                 'max:100',
                 Rule::unique('students', 'exam_number'),
             ],
-            'gender' => ['nullable', 'string', 'max:20'],
-            'entry_year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
-            'graduation_year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
-            'graduation_session' => ['nullable', 'string', 'max:50'],
-            'cgpa' => ['nullable', 'numeric', 'min:0', 'max:'.$maxCgpa],
+            'gender' => ['nullable', 'string', Rule::in(StudentEvaluationOptions::GENDERS)],
+            'entry_year' => ['nullable', 'integer', 'digits:4', 'min:1990', 'max:2100'],
+            'graduation_year' => $graduationYearRules,
+            'graduation_session' => ['nullable', 'string', 'max:9', new AcademicSessionRule],
+            'cgpa' => ['nullable', 'numeric', 'regex:/^\d+(\.\d{1,2})?$/', 'min:0', 'max:'.$maxCgpa],
             'passport' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'academic_record' => ['nullable', 'string', 'max:100'],
-            'conduct' => ['nullable', 'string', 'max:100'],
-            'testimonial_comment' => ['nullable', 'string', 'max:150'],
+            'academic_record' => ['nullable', 'string', Rule::in(StudentEvaluationOptions::allowedAcademicRecords())],
+            'conduct' => ['nullable', 'string', Rule::in(StudentEvaluationOptions::allowedConducts())],
+            'testimonial_comment' => ['nullable', 'string', Rule::in(StudentEvaluationOptions::allowedComments())],
             'print_qualifying' => ['nullable', 'boolean'],
         ]);
 
@@ -173,13 +181,13 @@ class StudentController extends Controller
 
         $academicRecord = isset($validated['academic_record']) && trim((string) $validated['academic_record']) !== ''
             ? trim((string) $validated['academic_record'])
-            : 'Good';
+            : StudentEvaluationOptions::DEFAULT_ACADEMIC_RECORD;
         $conduct = isset($validated['conduct']) && trim((string) $validated['conduct']) !== ''
             ? trim((string) $validated['conduct'])
-            : 'Good';
+            : StudentEvaluationOptions::DEFAULT_CONDUCT;
         $testimonialComment = isset($validated['testimonial_comment']) && trim((string) $validated['testimonial_comment']) !== ''
             ? trim((string) $validated['testimonial_comment'])
-            : 'Satisfactory';
+            : StudentEvaluationOptions::DEFAULT_COMMENT;
 
         try {
             $student = DB::transaction(function () use (
@@ -247,6 +255,11 @@ class StudentController extends Controller
             $request->merge(['matric_number' => $normalizedMatric]);
         }
 
+        $graduationYearRules = ['nullable', 'integer', 'digits:4', 'min:1990', 'max:2100'];
+        if ($request->filled('entry_year')) {
+            $graduationYearRules[] = 'gte:entry_year';
+        }
+
         $validated = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
             'matric_number' => [
@@ -255,14 +268,14 @@ class StudentController extends Controller
                 'max:100',
                 Rule::unique('students', 'matric_number')->ignore($student->id),
             ],
-            'gender' => ['nullable', 'string', 'max:20'],
-            'entry_year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
-            'graduation_year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
-            'graduation_session' => ['nullable', 'string', 'max:50'],
-            'cgpa' => ['nullable', 'numeric', 'min:0', 'max:'.$maxCgpa],
-            'academic_record' => ['required', 'string', 'max:100'],
-            'conduct' => ['required', 'string', 'max:100'],
-            'testimonial_comment' => ['required', 'string', 'max:150'],
+            'gender' => ['nullable', 'string', Rule::in(StudentEvaluationOptions::GENDERS)],
+            'entry_year' => ['nullable', 'integer', 'digits:4', 'min:1990', 'max:2100'],
+            'graduation_year' => $graduationYearRules,
+            'graduation_session' => ['nullable', 'string', 'max:9', new AcademicSessionRule],
+            'cgpa' => ['nullable', 'numeric', 'regex:/^\d+(\.\d{1,2})?$/', 'min:0', 'max:'.$maxCgpa],
+            'academic_record' => ['required', 'string', Rule::in(StudentEvaluationOptions::allowedAcademicRecords($student->academic_record))],
+            'conduct' => ['required', 'string', Rule::in(StudentEvaluationOptions::allowedConducts($student->conduct))],
+            'testimonial_comment' => ['required', 'string', Rule::in(StudentEvaluationOptions::allowedComments($student->testimonial_comment))],
         ]);
 
         if (isset($validated['cgpa']) && $validated['cgpa'] !== '' && $gradingSystem !== null) {

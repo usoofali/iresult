@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StudentEvaluationOptions;
 use Database\Factories\StudentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,9 +57,9 @@ class Student extends Model
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'academic_record' => 'Good',
-        'conduct' => 'Good',
-        'testimonial_comment' => 'Satisfactory',
+        'academic_record' => StudentEvaluationOptions::DEFAULT_ACADEMIC_RECORD,
+        'conduct' => StudentEvaluationOptions::DEFAULT_CONDUCT,
+        'testimonial_comment' => StudentEvaluationOptions::DEFAULT_COMMENT,
     ];
 
     protected static function booted(): void
