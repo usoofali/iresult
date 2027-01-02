@@ -107,6 +107,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/documents/preview/{attempt}/{type}', [OfficialDocumentController::class, 'printSingle'])->name('documents.preview');
         Route::get('/documents/qualifying/preview/{student}', [OfficialDocumentController::class, 'printQualifyingSingle'])->name('documents.qualifying.preview');
         Route::post('/documents/qualifying/print', [OfficialDocumentController::class, 'printQualifyingBatch'])->name('documents.qualifying.print');
+        Route::get('/documents/attestation/preview/{student}', [OfficialDocumentController::class, 'printAttestationSingle'])->name('documents.attestation.preview');
+        Route::post('/documents/attestation/print', [OfficialDocumentController::class, 'printAttestationBatch'])->name('documents.attestation.print');
         Route::get('/documents/print', [OfficialDocumentController::class, 'showBatch'])->name('documents.print.show');
         Route::post('/documents/print', [OfficialDocumentController::class, 'printBatch'])->name('documents.print');
         Route::post('/documents/testimonials/print-all', [OfficialDocumentController::class, 'printAllTestimonials'])->name('documents.testimonials.print-all');

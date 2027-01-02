@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\DocumentType;
 use App\Models\InstitutionSetting;
 use App\Models\IssuedDocument;
+use App\Models\RegulatoryBody;
 use App\Models\Student;
 use App\Models\StudentExamAttempt;
 use App\Models\User;
@@ -226,6 +227,129 @@ class OfficialDocumentService
     }
 
     /**
+     * Issue or reprint a "To Whom It May Concern" Letter of Attestation for a student.
+     */
+    public function issueForStudentAttestation(
+        Student $student,
+        User $issuer,
+        ?string $issuedDate = null,
+        ?RegulatoryBody $overrideBody = null,
+        ?string $examPeriod = null,
+    ): IssuedDocument {
+        $student->loadMissing([
+            'program.regulatoryBody',
+            'examAttempts' => function ($query): void {
+                $query->with('examDiet:id,title,exam_year,exam_period')
+                    ->orderByDesc('attempt_number')
+                    ->orderByDesc('id');
+            },
+        ]);
+
+        $effectiveDate = $issuedDate !== null && $issuedDate !== ''
+            ? CarbonImmutable::parse($issuedDate)
+            : CarbonImmutable::today();
+
+        return DB::transaction(function () use ($student, $issuer, $effectiveDate, $overrideBody, $examPeriod): IssuedDocument {
+            $existing = IssuedDocument::query()
+                ->where('student_id', $student->id)
+                ->where('document_type', DocumentType::Attestation->value)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                $existingRef = $existing->snapshot_json['reference_number'] ?? null;
+                $referenceNumber = is_string($existingRef) && $existingRef !== ''
+                    ? $existingRef
+                    : $this->generateAttestationReference($effectiveDate, $existing->id);
+
+                $snapshot = $this->buildAttestationSnapshot(
+                    $student,
+                    $effectiveDate,
+                    $referenceNumber,
+                    $overrideBody,
+                    $examPeriod,
+                );
+
+                $existing->update([
+                    'issued_date' => $effectiveDate->toDateString(),
+                    'issued_by' => $issuer->id,
+                    'snapshot_json' => $snapshot,
+                    'printed_count' => $existing->printed_count + 1,
+                ]);
+
+                return $existing->fresh() ?? $existing;
+            }
+
+            $created = IssuedDocument::query()->create([
+                'student_id' => $student->id,
+                'attempt_id' => null,
+                'document_type' => DocumentType::Attestation,
+                'verification_token' => (string) Str::ulid(),
+                'issued_date' => $effectiveDate->toDateString(),
+                'issued_by' => $issuer->id,
+                'snapshot_json' => [],
+                'printed_count' => 1,
+            ]);
+
+            $referenceNumber = $this->generateAttestationReference($effectiveDate, $created->id);
+            $snapshot = $this->buildAttestationSnapshot(
+                $student,
+                $effectiveDate,
+                $referenceNumber,
+                $overrideBody,
+                $examPeriod,
+            );
+
+            $created->update([
+                'snapshot_json' => $snapshot,
+            ]);
+
+            return $created->fresh() ?? $created;
+        });
+    }
+
+    /**
+     * Issue Letters of Attestation for multiple students.
+     *
+     * @param  list<int>  $studentIds
+     * @return list<array<string, mixed>>
+     */
+    public function issueAttestationBatchForStudents(
+        array $studentIds,
+        User $issuer,
+        ?string $issuedDate = null,
+        ?RegulatoryBody $overrideBody = null,
+        ?string $examPeriod = null,
+    ): array {
+        $students = Student::query()
+            ->with([
+                'program.regulatoryBody',
+                'examAttempts' => function ($query): void {
+                    $query->with('examDiet:id,title,exam_year,exam_period')
+                        ->orderByDesc('attempt_number')
+                        ->orderByDesc('id');
+                },
+            ])
+            ->whereIn('id', $studentIds)
+            ->orderBy('id')
+            ->get();
+
+        $payloads = [];
+        foreach ($students as $student) {
+            $document = $this->issueForStudentAttestation(
+                $student,
+                $issuer,
+                $issuedDate,
+                $overrideBody,
+                $examPeriod,
+            );
+            $payloads[] = $this->formatPrintableDocument($document);
+        }
+
+        return $payloads;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function formatPrintableDocument(IssuedDocument $document): array
@@ -395,6 +519,83 @@ class OfficialDocumentService
                 'bands' => $bands,
             ],
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildAttestationSnapshot(
+        Student $student,
+        CarbonImmutable $effectiveDate,
+        string $referenceNumber,
+        ?RegulatoryBody $overrideBody = null,
+        ?string $examPeriod = null,
+    ): array {
+        $program = $student->program;
+        $body = $overrideBody ?? $program?->regulatoryBody;
+        $latestAttempt = $student->examAttempts->first();
+        $latestDiet = $latestAttempt?->examDiet;
+
+        $trimmedExamPeriod = $examPeriod !== null ? trim($examPeriod) : '';
+        $resolvedExamPeriod = $trimmedExamPeriod !== ''
+            ? $trimmedExamPeriod
+            : ($latestDiet !== null
+                ? trim(($latestDiet->exam_period ?? $latestDiet->title).' '.$latestDiet->exam_year)
+                : ($student->graduation_session
+                    ?? ($student->graduation_year !== null ? (string) $student->graduation_year : null)));
+
+        $validUntil = $effectiveDate->addMonthsNoOverflow(6);
+
+        return [
+            'document_type' => DocumentType::Attestation->value,
+            'reference_number' => $referenceNumber,
+            'issued_date_display' => $this->formatOrdinalDate($effectiveDate),
+            'issued_date_slash' => $effectiveDate->format('d/m/Y'),
+            'institution' => InstitutionSetting::currentData(),
+            'student' => [
+                'matric_number' => $student->matric_number,
+                'exam_number' => $student->exam_number,
+                'full_name' => $student->full_name,
+                'gender' => $student->gender,
+                'passport_url' => $student->passport_path !== null ? '/storage/'.$student->passport_path : null,
+                'entry_year' => $student->entry_year,
+                'graduation_year' => $student->graduation_year,
+                'graduation_session' => $student->graduation_session,
+                'academic_record' => $student->academic_record,
+                'conduct' => $student->conduct,
+            ],
+            'regulatory_body' => [
+                'code' => $body !== null ? $body->code : '',
+                'name' => $body !== null ? $body->name : '',
+                'short_name' => $body !== null ? $body->short_name : '',
+                'seal_image_path' => $body?->seal_image_path,
+            ],
+            'program' => [
+                'name' => $program !== null ? $program->name : '',
+                'department_name' => $program !== null ? $program->department_name : '',
+                'cadre_code' => $program !== null ? $program->cadre_code : '',
+            ],
+            'attestation' => [
+                'exam_period' => $resolvedExamPeriod,
+                'status_label' => 'Completed Programme — Awaiting National Board Result / Certificate',
+                'signatory_title' => 'Provost',
+                'validity_months' => 6,
+                'valid_until_date' => $validUntil->toDateString(),
+                'valid_until_display' => $this->formatOrdinalDate($validUntil),
+            ],
+        ];
+    }
+
+    private function generateAttestationReference(CarbonImmutable $effectiveDate, int $documentId): string
+    {
+        $shortName = InstitutionSetting::currentData()['institution_short_name'];
+        $firstToken = strtok($shortName, ' ');
+        $prefix = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $firstToken !== false ? $firstToken : $shortName));
+        if ($prefix === '') {
+            $prefix = 'INST';
+        }
+
+        return sprintf('%s/ATT/%s/%04d', $prefix, $effectiveDate->format('Y'), $documentId);
     }
 
     private function formatOrdinalDate(CarbonImmutable $date): string

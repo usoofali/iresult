@@ -9,6 +9,7 @@ const page = usePage<{ institution: InstitutionSettings }>();
 const institution = computed(() => page.props.institution);
 
 type DocumentSnapshot = {
+    reference_number?: string;
     issued_date_display: string;
     institution?: InstitutionSettings;
     student: {
@@ -18,6 +19,7 @@ type DocumentSnapshot = {
         passport_url: string | null;
         entry_year?: number | null;
         graduation_year?: number | null;
+        graduation_session?: string | null;
         academic_record?: string;
         conduct?: string;
         testimonial_comment?: string;
@@ -60,17 +62,31 @@ type DocumentSnapshot = {
         overall_status: string;
         grading_system_name: string;
     };
+    attestation?: {
+        exam_period: string | null;
+        status_label: string;
+        signatory_title: string;
+        validity_months: number;
+        valid_until_date: string;
+        valid_until_display: string;
+    };
 };
 
 const props = defineProps<{
     verified: boolean;
     searched?: boolean;
     document: {
-        document_type: 'statement' | 'testimonial' | 'school_qualifying';
+        document_type:
+            | 'statement'
+            | 'testimonial'
+            | 'school_qualifying'
+            | 'attestation';
         verification_token: string;
         issued_date: string;
         printed_count: number;
         passport_url?: string | null;
+        is_expired?: boolean;
+        valid_until?: string | null;
         snapshot: DocumentSnapshot;
     } | null;
 }>();
@@ -177,16 +193,39 @@ function submitLookup() {
                 class="rounded-2xl border border-emerald-300 bg-white p-6 shadow-sm sm:p-8 dark:border-emerald-800 dark:bg-slate-900"
             >
                 <div
-                    class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/40"
+                    class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
+                    :class="
+                        document.document_type === 'attestation' &&
+                        document.is_expired
+                            ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40'
+                            : 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40'
+                    "
                 >
                     <div>
                         <p
-                            class="text-sm font-bold text-emerald-900 dark:text-emerald-200"
+                            class="text-sm font-bold"
+                            :class="
+                                document.document_type === 'attestation' &&
+                                document.is_expired
+                                    ? 'text-amber-900 dark:text-amber-200'
+                                    : 'text-emerald-900 dark:text-emerald-200'
+                            "
                         >
-                            Authentic Official Document Verified
+                            {{
+                                document.document_type === 'attestation' &&
+                                document.is_expired
+                                    ? 'Authentic Document — Validity Window Expired'
+                                    : 'Authentic Official Document Verified'
+                            }}
                         </p>
                         <p
-                            class="text-xs text-emerald-800 dark:text-emerald-300"
+                            class="text-xs"
+                            :class="
+                                document.document_type === 'attestation' &&
+                                document.is_expired
+                                    ? 'text-amber-800 dark:text-amber-300'
+                                    : 'text-emerald-800 dark:text-emerald-300'
+                            "
                         >
                             {{
                                 document.document_type === 'statement'
@@ -194,17 +233,48 @@ function submitLookup() {
                                     : document.document_type ===
                                         'school_qualifying'
                                       ? 'School Qualifying Examinations Result'
-                                      : 'Official School Testimonial'
+                                      : document.document_type === 'attestation'
+                                        ? 'Official Letter of Attestation (To Whom It May Concern)'
+                                        : 'Official School Testimonial'
                             }}
                             • Token:
                             <code>{{ document.verification_token }}</code>
                         </p>
                     </div>
                     <span
-                        class="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white"
+                        class="rounded-full px-3 py-1 text-xs font-bold text-white"
+                        :class="
+                            document.document_type === 'attestation' &&
+                            document.is_expired
+                                ? 'bg-amber-700'
+                                : 'bg-emerald-700'
+                        "
                     >
-                        VERIFIED
+                        {{
+                            document.document_type === 'attestation' &&
+                            document.is_expired
+                                ? 'EXPIRED'
+                                : 'VERIFIED'
+                        }}
                     </span>
+                </div>
+
+                <div
+                    v-if="
+                        document.document_type === 'attestation' &&
+                        document.is_expired
+                    "
+                    class="mb-5 rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                >
+                    This Letter of Attestation was validly issued on
+                    <strong>{{ document.issued_date }}</strong
+                    >, but its 6-month validity window expired on
+                    <strong>{{
+                        document.valid_until ??
+                        document.snapshot.attestation?.valid_until_display
+                    }}</strong
+                    >. Please request a freshly issued attestation letter or the
+                    candidate's statutory certificate.
                 </div>
 
                 <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -227,7 +297,23 @@ function submitLookup() {
                         </div>
                         <div
                             v-if="
-                                document.document_type === 'school_qualifying'
+                                document.document_type === 'attestation' &&
+                                document.snapshot.reference_number
+                            "
+                        >
+                            <dt class="text-slate-500">
+                                Official Reference Number
+                            </dt>
+                            <dd class="font-mono font-bold text-emerald-800 dark:text-emerald-300">
+                                {{ document.snapshot.reference_number }}
+                            </dd>
+                        </div>
+                        <div
+                            v-if="
+                                document.document_type ===
+                                    'school_qualifying' ||
+                                (document.document_type === 'attestation' &&
+                                    document.snapshot.student.matric_number)
                             "
                         >
                             <dt class="text-slate-500">Matriculation Number</dt>
@@ -278,7 +364,25 @@ function submitLookup() {
                                 {{ document.issued_date }}
                             </dd>
                         </div>
-                        <div>
+                        <div v-if="document.document_type === 'attestation'">
+                            <dt class="text-slate-500">Valid Until</dt>
+                            <dd
+                                class="font-bold"
+                                :class="
+                                    document.is_expired
+                                        ? 'text-amber-700 dark:text-amber-400'
+                                        : 'text-emerald-700 dark:text-emerald-400'
+                                "
+                            >
+                                {{
+                                    document.valid_until ??
+                                    document.snapshot.attestation
+                                        ?.valid_until_display
+                                }}
+                                (6 months)
+                            </dd>
+                        </div>
+                        <div v-else>
                             <dt class="text-slate-500">Overall Result</dt>
                             <dd class="font-bold text-emerald-700">
                                 {{
@@ -295,6 +399,55 @@ function submitLookup() {
 
                 <div
                     v-if="
+                        document.document_type === 'attestation' &&
+                        document.snapshot.attestation
+                    "
+                    class="mt-6 grid gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-2 dark:bg-slate-800/60"
+                >
+                    <div class="sm:col-span-2">
+                        <p class="text-slate-500">Attestation Status</p>
+                        <p
+                            class="text-sm font-bold text-emerald-800 dark:text-emerald-300"
+                        >
+                            {{ document.snapshot.attestation.status_label }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">Department</p>
+                        <p class="font-semibold">
+                            {{ document.snapshot.program.department_name }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">Exam Period / Session</p>
+                        <p class="font-semibold">
+                            {{
+                                document.snapshot.attestation.exam_period ??
+                                document.snapshot.student.graduation_session ??
+                                '—'
+                            }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">Authorised Signatory</p>
+                        <p class="font-semibold">
+                            {{ document.snapshot.attestation.signatory_title }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-slate-500">Conduct / Academic Record</p>
+                        <p class="font-semibold">
+                            {{ document.snapshot.student.conduct ?? 'Good' }} /
+                            {{
+                                document.snapshot.student.academic_record ??
+                                'Good'
+                            }}
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    v-else-if="
                         document.document_type === 'school_qualifying' &&
                         document.snapshot.qualifying
                     "

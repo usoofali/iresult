@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { printQualifyingSingle } from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
+import {
+    printAttestationSingle,
+    printQualifyingSingle,
+} from '@/actions/App/Http/Controllers/Admin/OfficialDocumentController';
 import {
     cgpaTemplate,
     commitCgpaImport,
@@ -1285,6 +1288,14 @@ function submitCgpaCommit() {
                                 <span v-else class="text-slate-400">—</span>
                             </td>
                             <td class="space-x-3 py-2 text-right">
+                                <Link
+                                    :href="
+                                        printAttestationSingle.url(student.id)
+                                    "
+                                    class="font-semibold text-slate-700 hover:underline dark:text-slate-300"
+                                >
+                                    Attestation
+                                </Link>
                                 <Link
                                     v-if="
                                         student.qualifying_ineligible_reason ===

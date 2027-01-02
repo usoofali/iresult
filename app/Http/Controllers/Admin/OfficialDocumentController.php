@@ -27,7 +27,7 @@ class OfficialDocumentController extends Controller
     public function index(Request $request): Response
     {
         $mode = $request->string('mode', 'professional')->toString();
-        if (! in_array($mode, ['professional', 'qualifying'], true)) {
+        if (! in_array($mode, ['professional', 'qualifying', 'attestation'], true)) {
             $mode = 'professional';
         }
 
@@ -165,10 +165,54 @@ class OfficialDocumentController extends Controller
                 ];
             });
 
+        $attestationStudents = Student::query()
+            ->with([
+                'program:id,regulatory_body_id,name,department_name,cadre_code',
+                'program.regulatoryBody:id,code,name',
+                'issuedDocuments' => function ($query): void {
+                    $query->where('document_type', DocumentType::Attestation->value)
+                        ->select(['id', 'student_id', 'document_type', 'printed_count', 'issued_date']);
+                },
+            ])
+            ->when($bodyId > 0, function (Builder $q) use ($bodyId): void {
+                $q->whereHas('program', fn (Builder $progQ): Builder => $progQ->where('regulatory_body_id', $bodyId));
+            })
+            ->when($programId > 0, fn (Builder $q): Builder => $q->where('program_id', $programId))
+            ->when($qualifyingSession !== '', fn (Builder $q): Builder => $q->where('graduation_session', $qualifyingSession))
+            ->when($search !== '', function (Builder $q) use ($search): void {
+                $q->where(function (Builder $inner) use ($search): void {
+                    $inner->where('matric_number', 'like', "%{$search}%")
+                        ->orWhere('exam_number', 'like', "%{$search}%")
+                        ->orWhere('full_name', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy('full_name')
+            ->paginate(30, ['*'], 'attestation_page')
+            ->withQueryString()
+            ->through(static function (Student $student): array {
+                $issued = $student->issuedDocuments->firstWhere('document_type', DocumentType::Attestation);
+
+                return [
+                    'id' => $student->id,
+                    'matric_number' => $student->matric_number,
+                    'exam_number' => $student->exam_number,
+                    'full_name' => $student->full_name,
+                    'body_code' => $student->program?->regulatoryBody?->code,
+                    'body_name' => $student->program?->regulatoryBody?->name,
+                    'cadre_code' => $student->program?->cadre_code,
+                    'program_name' => $student->program?->name,
+                    'graduation_session' => $student->graduation_session,
+                    'graduation_year' => $student->graduation_year,
+                    'printed_count' => $issued !== null ? $issued->printed_count : 0,
+                    'last_issued_date' => $issued?->issued_date?->format('d/m/Y'),
+                ];
+            });
+
         return Inertia::render('admin/OfficialDocuments', [
             'mode' => $mode,
             'attempts' => $attempts,
             'qualifyingResults' => $qualifyingResults,
+            'attestationStudents' => $attestationStudents,
             'qualifyingSessions' => $qualifyingSessions,
             'bodies' => $bodies,
             'programs' => $programs,
@@ -193,7 +237,11 @@ class OfficialDocumentController extends Controller
         OfficialDocumentService $service,
     ): Response {
         $documentType = DocumentType::tryFrom($type);
-        if ($documentType === null || $documentType === DocumentType::SchoolQualifying) {
+        if (
+            $documentType === null
+            || $documentType === DocumentType::SchoolQualifying
+            || $documentType === DocumentType::Attestation
+        ) {
             abort(404);
         }
 
@@ -264,6 +312,9 @@ class OfficialDocumentController extends Controller
         $documentType = DocumentType::from((string) $validated['document_type']);
         if ($documentType === DocumentType::SchoolQualifying) {
             abort(422, 'Use the qualifying batch endpoint for School Qualifying Statements.');
+        }
+        if ($documentType === DocumentType::Attestation) {
+            abort(422, 'Use the attestation batch endpoint for Letters of Attestation.');
         }
 
         /** @var list<int> $attemptIds */
@@ -360,6 +411,66 @@ class OfficialDocumentController extends Controller
         return $this->redirectWithCachedBatch($user, DocumentType::SchoolQualifying, $documents);
     }
 
+    public function printAttestationSingle(
+        Request $request,
+        Student $student,
+        OfficialDocumentService $service,
+    ): Response {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        $overrideBodyId = $request->integer('regulatory_body_id');
+        $overrideBody = $overrideBodyId > 0
+            ? RegulatoryBody::query()->find($overrideBodyId)
+            : null;
+
+        $documents = $service->issueAttestationBatchForStudents(
+            [$student->id],
+            $user,
+            $request->string('issued_date')->trim()->toString() ?: null,
+            $overrideBody,
+            $request->string('exam_period')->trim()->toString() ?: null,
+        );
+
+        return Inertia::render('admin/PrintAttestationLetters', [
+            'documents' => $documents,
+        ]);
+    }
+
+    public function printAttestationBatch(Request $request, OfficialDocumentService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'student_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'student_ids.*' => ['required', 'integer', 'exists:students,id'],
+            'issued_date' => ['nullable', 'date'],
+            'regulatory_body_id' => ['nullable', 'integer', 'exists:regulatory_bodies,id'],
+            'exam_period' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        /** @var list<int> $studentIds */
+        $studentIds = array_values(array_map('intval', $validated['student_ids']));
+        $overrideBody = isset($validated['regulatory_body_id']) && (int) $validated['regulatory_body_id'] > 0
+            ? RegulatoryBody::query()->find((int) $validated['regulatory_body_id'])
+            : null;
+
+        $documents = $service->issueAttestationBatchForStudents(
+            $studentIds,
+            $user,
+            isset($validated['issued_date']) ? (string) $validated['issued_date'] : null,
+            $overrideBody,
+            isset($validated['exam_period']) ? (string) $validated['exam_period'] : null,
+        );
+
+        return $this->redirectWithCachedBatch($user, DocumentType::Attestation, $documents);
+    }
+
     public function showBatch(Request $request, OfficialDocumentService $service): Response|RedirectResponse
     {
         $user = $request->user();
@@ -397,6 +508,7 @@ class OfficialDocumentController extends Controller
             DocumentType::Statement => 'admin/PrintStatements',
             DocumentType::Testimonial => 'admin/PrintTestimonials',
             DocumentType::SchoolQualifying => 'admin/PrintQualifyingStatements',
+            DocumentType::Attestation => 'admin/PrintAttestationLetters',
         };
 
         return Inertia::render($page, [

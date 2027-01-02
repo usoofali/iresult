@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Enums\DocumentType;
 use App\Http\Controllers\Controller;
 use App\Models\IssuedDocument;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -48,6 +50,17 @@ class DocumentVerificationController extends Controller
             ? $snapshotPassport
             : ($studentPassportPath !== null ? '/storage/'.$studentPassportPath : null);
 
+        $isExpired = false;
+        $validUntil = null;
+        if ($document->document_type === DocumentType::Attestation) {
+            $validUntilDate = $snapshot['attestation']['valid_until_date'] ?? null;
+            if (is_string($validUntilDate) && $validUntilDate !== '') {
+                $parsedExpiry = CarbonImmutable::parse($validUntilDate);
+                $isExpired = CarbonImmutable::today()->gt($parsedExpiry);
+                $validUntil = $snapshot['attestation']['valid_until_display'] ?? $parsedExpiry->format('jS F Y');
+            }
+        }
+
         return Inertia::render('public/VerifyDocument', [
             'verified' => true,
             'searched' => true,
@@ -57,6 +70,8 @@ class DocumentVerificationController extends Controller
                 'issued_date' => $document->issued_date->format('jS F Y'),
                 'printed_count' => $document->printed_count,
                 'passport_url' => $passportUrl,
+                'is_expired' => $isExpired,
+                'valid_until' => $validUntil,
                 'snapshot' => $snapshot,
             ],
         ]);
