@@ -105,6 +105,39 @@ function completionPeriod(doc: PrintableAttestationLetter): string | null {
     return null;
 }
 
+function pronounsFor(doc: PrintableAttestationLetter): {
+    subject: string;
+    subjectCapitalized: string;
+    object: string;
+    possessive: string;
+} {
+    const gender = doc.snapshot.student.gender?.trim().toLowerCase();
+    if (gender === 'male') {
+        return {
+            subject: 'he',
+            subjectCapitalized: 'He',
+            object: 'him',
+            possessive: 'his',
+        };
+    }
+
+    if (gender === 'female') {
+        return {
+            subject: 'she',
+            subjectCapitalized: 'She',
+            object: 'her',
+            possessive: 'her',
+        };
+    }
+
+    return {
+        subject: 'the candidate',
+        subjectCapitalized: 'The candidate',
+        object: 'the candidate',
+        possessive: "the candidate's",
+    };
+}
+
 function triggerPrint() {
     window.print();
 }
@@ -152,6 +185,14 @@ function triggerPrint() {
                 :key="doc.id"
                 class="attestation-sheet relative mx-auto box-border flex h-[297mm] w-[210mm] shrink-0 flex-col justify-between bg-white px-[22mm] py-[18mm] text-slate-900 shadow-xl print:m-0 print:shadow-none"
             >
+                <!-- Simple Formal Letterhead Page Border -->
+                <div
+                    class="pointer-events-none absolute inset-[9mm] border-[1.5px] border-[#064e3b]/80"
+                />
+                <div
+                    class="pointer-events-none absolute inset-[11mm] border border-[#b45309]/50"
+                />
+
                 <!-- Subtle Institutional Watermark -->
                 <img
                     :src="instFor(doc).logo_path"
@@ -280,8 +321,8 @@ function triggerPrint() {
                                     <strong class="text-slate-950">{{
                                         departmentDisplay(doc)
                                     }}</strong></template
-                                >, where they duly completed the prescribed
-                                course of training leading to the award of
+                                >, where {{ pronounsFor(doc).subject }} duly
+                                completed the prescribed course of training in
                                 <strong class="text-slate-950">{{
                                     doc.snapshot.program.name
                                 }}</strong
@@ -293,9 +334,8 @@ function triggerPrint() {
                             <p>
                                 We confirm that the above-named graduate has
                                 fulfilled all institutional academic
-                                requirements and has been presented for / sat
-                                the national qualifying examination conducted by
-                                the
+                                requirements and sat for the National Qualifying
+                                Examination conducted by the
                                 <strong class="text-slate-950">{{
                                     bodyDisplayName(doc)
                                 }}</strong
@@ -305,26 +345,30 @@ function triggerPrint() {
                                     ({{
                                         doc.snapshot.attestation.exam_period
                                     }})</template
-                                >. They are currently awaiting the release of
-                                the official examination result and/or statutory
-                                certificate/license from the Board/Council.
+                                >.
+                                {{ pronounsFor(doc).subjectCapitalized }} is
+                                currently awaiting the release of the official
+                                examination result and/or statutory certificate
+                                from the regulatory body.
                             </p>
 
                             <p>
-                                During their period of study at this
-                                institution, their academic record (<strong
-                                    class="text-slate-950"
-                                    >{{
-                                        doc.snapshot.student.academic_record
-                                    }}</strong
+                                During {{ pronounsFor(doc).possessive }} period
+                                of study at this institution,
+                                {{ pronounsFor(doc).possessive }} academic
+                                record (<strong class="text-slate-950">{{
+                                    doc.snapshot.student.academic_record
+                                }}</strong
                                 >) and conduct (<strong class="text-slate-950">{{
                                     doc.snapshot.student.conduct
                                 }}</strong
                                 >) were found to be satisfactory. Any courtesy,
                                 provisional consideration, or assistance
-                                accorded to them for employment or official
-                                purposes pending the release of their statutory
-                                credentials will be greatly appreciated.
+                                accorded to {{ pronounsFor(doc).object }} for
+                                employment or official purposes pending the
+                                release of {{ pronounsFor(doc).possessive }}
+                                statutory credentials will be greatly
+                                appreciated.
                             </p>
 
                             <p>
